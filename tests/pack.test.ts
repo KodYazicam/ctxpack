@@ -76,6 +76,29 @@ describe("secrets", () => {
     expect(findSecrets(slack).some((h) => h.kind === "slack-webhook")).toBe(true);
     expect(redactSecrets(slack).text).toContain("[REDACTED]");
   });
+
+  it("finds gitlab, huggingface, and sendgrid tokens", () => {
+    expect(findSecrets("glpat-abcdefghijklmnopqrst").some((h) => h.kind === "gitlab-token")).toBe(true);
+    expect(findSecrets(`hf_${"a".repeat(30)}`).some((h) => h.kind === "huggingface-token")).toBe(true);
+    const sendgrid = `SG.${"a".repeat(22)}.${"b".repeat(43)}`;
+    expect(findSecrets(sendgrid).some((h) => h.kind === "sendgrid-key")).toBe(true);
+    expect(redactSecrets(sendgrid).text).toContain("[REDACTED]");
+  });
+
+  it("never echoes a secret in a long-line snippet", () => {
+    const key = "sk-abcdefghijklmnopqrstuvwxyz1234567890abcdef";
+    const line = `const apiKey = "${key}"; // ${"padding ".repeat(20)}`;
+    const hit = findSecrets(line)[0];
+    expect(hit).toBeDefined();
+    expect(hit.snippet).not.toContain(key);
+    expect(hit.snippet).toContain("[REDACTED]");
+  });
+
+  it("counts a redaction once even when the generic rule also matches", () => {
+    const result = redactSecrets('const token = "ghp_aaaaaaaaaaaaaaaaaaaaaaaa";');
+    expect(result.count).toBe(1);
+    expect(result.text).toContain("[REDACTED]");
+  });
 });
 
 describe("invokedDirectly", () => {

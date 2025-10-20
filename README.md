@@ -213,7 +213,7 @@ Always skipped:
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 
-`--include src/** --include README.md` is a whitelist: only matching paths are packed. Globs understand `*`, `**` at the end (`src/**`), and exact prefixes.
+`--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, and `?` are supported.
 
 ## Gitignore, nested rules, and symlinks
 
@@ -222,9 +222,9 @@ Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 3. Every nested `.gitignore` (a `pkg/.gitignore` that lists `generated.ts` only applies under `pkg/`).
 4. `--ignore` globs last.
 
-Directory-only rules (`node_modules/`) skip the directory and everything inside it. Negations (`!.env.example`) work.
+Rules follow git's own semantics: a pattern without a slash (`*.log`) matches at any depth, a pattern with a slash (`docs/*.md`) is anchored to the `.gitignore` that contains it, and nested files only apply below their directory. Directory-only rules (`node_modules/`) skip the directory and everything inside it, but keep a *file* that happens to share the name. Negations (`!.env.example`) work.
 
-Symlinks that loop, or that `realpath` cannot resolve, are skipped so a malicious or accidental link farm cannot hang the walker.
+Symlinks are followed only when their real path stays inside the requested root; loops, dangling links, and links that escape the root are skipped, so a malicious or accidental link farm cannot hang or widen the walker.
 
 ## Token budget
 
@@ -240,9 +240,12 @@ On by default. Patterns:
 
 - AWS access keys (`AKIA…`)
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
+- GitLab personal access tokens (`glpat-…`)
 - OpenAI-like keys (`sk-` 32+, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
+- Hugging Face tokens (`hf_…`)
 - Stripe live keys and `whsec_`
+- SendGrid keys (`SG.…`)
 - Slack tokens (`xox…`) and `hooks.slack.com` webhook URLs
 - Google API keys (`AIza…`)
 - Telegram bot tokens (`123456:AA…`)

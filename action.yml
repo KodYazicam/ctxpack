@@ -1,0 +1,131 @@
+name: ctxpack
+description: Pack a repository into a token-budgeted, secret-redacted LLM context file.
+author: KodYazicam
+
+branding:
+  icon: package
+  color: purple
+
+inputs:
+  path:
+    description: Directory to pack, relative to the workspace.
+    required: false
+    default: "."
+  out:
+    description: File to write the context pack to.
+    required: false
+    default: "ctxpack.md"
+  max-tokens:
+    description: Token budget for the rendered output.
+    required: false
+    default: "80000"
+  format:
+    description: Output format (markdown, xml, or json).
+    required: false
+    default: "markdown"
+  include:
+    description: Comma- or newline-separated include globs.
+    required: false
+    default: ""
+  ignore:
+    description: Comma- or newline-separated ignore globs.
+    required: false
+    default: ""
+  max-file-bytes:
+    description: Truncate files larger than this many bytes. Empty uses the CLI default (200000).
+    required: false
+    default: ""
+  redact:
+    description: Redact secret-like strings (true/false).
+    required: false
+    default: "true"
+  tree:
+    description: Include the repository tree (true/false).
+    required: false
+    default: "true"
+  summary:
+    description: Optional path for the JSON stats summary.
+    required: false
+    default: ""
+  version:
+    description: Version of @kodyazicam/ctxpack to run. Pin it for reproducible workflows.
+    required: false
+    default: "latest"
+
+outputs:
+  tokens:
+    description: Estimated tokens in the rendered pack.
+    value: ${{ steps.pack.outputs.tokens }}
+  files:
+    description: Number of packed files.
+    value: ${{ steps.pack.outputs.files }}
+  summary:
+    description: Path to the JSON summary, or empty when not requested.
+    value: ${{ steps.pack.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 20
+    - name: Pack context
+      id: pack
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_MAX_TOKENS: ${{ inputs.max-tokens }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_INCLUDE: ${{ inputs.include }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
+        INPUT_REDACT: ${{ inputs.redact }}
+        INPUT_TREE: ${{ inputs.tree }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+
+        args=("$INPUT_PATH" --max-tokens "$INPUT_MAX_TOKENS" --format "$INPUT_FORMAT" --out "$INPUT_OUT")
+
+        if [[ "$INPUT_REDACT" != "true" ]]; then
+          args+=(--no-redact)
+        fi
+        if [[ "$INPUT_TREE" != "true" ]]; then
+          args+=(--no-tree)
+        fi
+        if [[ -n "$INPUT_MAX_FILE_BYTES" ]]; then
+          args+=(--max-file-bytes "$INPUT_MAX_FILE_BYTES")
+        fi
+
+        add_globs() {
+          local flag="$1" raw="$2" glob
+          while IFS= read -r glob; do
+            glob="$(printf '%s' "$glob" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+            if [[ -n "$glob" ]]; then
+              args+=("$flag" "$glob")
+            fi
+          done < <(printf '%s\n' "$raw" | tr ',' '\n')
+        }
+        add_globs --include "$INPUT_INCLUDE"
+        add_globs --ignore "$INPUT_IGNORE"
+
+        tmp_summary="$(mktemp "${RUNNER_TEMP:-/tmp}/ctxpack-summary.XXXXXX")"
+        args+=(--summary "$tmp_summary")
+
+        npx -y "@kodyazicam/ctxpack@${INPUT_VERSION}" "${args[@]}"
+
+        node -e '
+          const fs = require("node:fs");
+          const summary = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          console.log(`tokens=${summary.tokens}`);
+          console.log(`files=${summary.files}`);
+        ' "$tmp_summary" >> "$GITHUB_OUTPUT"
+
+        if [[ -n "$INPUT_SUMMARY" ]]; then
+          mkdir -p "$(dirname "$INPUT_SUMMARY")"
+          cp "$tmp_summary" "$INPUT_SUMMARY"
+        fi
+        echo "summary=${INPUT_SUMMARY}" >> "$GITHUB_OUTPUT"
+        rm -f "$tmp_summary"

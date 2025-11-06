@@ -259,31 +259,26 @@ export function run(argv: string[]): number {
 
   if (args.summary) {
     const summaryPath = resolve(args.summary);
-    mkdirSync(dirname(summaryPath), { recursive: true });
-    writeFileSync(
-      summaryPath,
-      `${JSON.stringify(
-        {
-          root: resolve(args.root),
-          files: result.files.length,
-          dropped: result.dropped.length,
-          tokens: result.tokens,
-          redacted: result.redactedCount,
-          format: args.format,
-          kept: result.files.map((file) => ({ path: file.path, tokens: file.tokens })),
-        },
-        null,
-        2,
-      )}\n`,
-      "utf8",
-    );
+    const body = `${JSON.stringify(
+      {
+        root: resolve(args.root),
+        files: result.files.length,
+        dropped: result.dropped.length,
+        tokens: result.tokens,
+        redacted: result.redactedCount,
+        format: args.format,
+        kept: result.files.map((file) => ({ path: file.path, tokens: file.tokens })),
+      },
+      null,
+      2,
+    )}\n`;
+    if (!writeOutput(summaryPath, body)) return 1;
     console.error(`wrote ${summaryPath}`);
   }
 
   if (args.out) {
     const out = resolve(args.out);
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, result.output, "utf8");
+    if (!writeOutput(out, result.output)) return 1;
     console.error(`wrote ${out}  ${summary}`);
   } else {
     process.stdout.write(result.output);
@@ -298,6 +293,18 @@ export function run(argv: string[]): number {
     console.error(`# warning: ${result.secrets.length} secret-like string(s) left in output`);
   }
   return 0;
+}
+
+function writeOutput(path: string, text: string): boolean {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, "utf8");
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`ctxpack: cannot write ${path}: ${message}`);
+    return false;
+  }
 }
 
 function startMcp(): void {

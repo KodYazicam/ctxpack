@@ -346,6 +346,26 @@ describe("cli", () => {
     expect(bad).toBe(1);
     expect(zero).toBe(1);
   });
+
+  it("reports write errors instead of throwing", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-write-"));
+    const blocker = join(dir, "file.txt");
+    writeFileSync(blocker, "not a directory");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "-o", join(blocker, "out.md")]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("cannot write");
+  });
 });
 
 describe("buildTree", () => {

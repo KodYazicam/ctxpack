@@ -70,6 +70,12 @@ interface WalkContext {
 }
 
 export function walkFiles(options: WalkOptions): FileEntry[] {
+  if (
+    options.maxFileBytes !== undefined &&
+    (!Number.isInteger(options.maxFileBytes) || options.maxFileBytes <= 0)
+  ) {
+    throw new Error("maxFileBytes must be a positive integer");
+  }
   const root = options.root;
   let rootReal: string;
   try {

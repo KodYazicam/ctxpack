@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { findSecrets, type SecretHit } from "./secrets.js";
-import { pack, type OutputFormat, type PackResult } from "./pack.js";
+import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
 
@@ -97,6 +97,7 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
   }
 
   const root = resolve(input.root ?? process.cwd());
+  assertRoot(root);
   const entries = walkFiles({
     root,
     extraIgnore: input.ignore?.filter(Boolean),

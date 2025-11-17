@@ -89,10 +89,21 @@ runs:
 
         args=("$INPUT_PATH" --max-tokens "$INPUT_MAX_TOKENS" --format "$INPUT_FORMAT" --out "$INPUT_OUT")
 
-        if [[ "$INPUT_REDACT" != "true" ]]; then
+        bool_input() {
+          local name="$1" raw="$2"
+          case "${raw,,}" in
+            ""|true) echo true ;;
+            false) echo false ;;
+            *)
+              echo "::error::${name} must be true or false (got: ${raw})" >&2
+              exit 1
+              ;;
+          esac
+        }
+        if [[ "$(bool_input redact "$INPUT_REDACT")" == "false" ]]; then
           args+=(--no-redact)
         fi
-        if [[ "$INPUT_TREE" != "true" ]]; then
+        if [[ "$(bool_input tree "$INPUT_TREE")" == "false" ]]; then
           args+=(--no-tree)
         fi
         if [[ -n "$INPUT_MAX_FILE_BYTES" ]]; then
@@ -114,7 +125,7 @@ runs:
         tmp_summary="$(mktemp "${RUNNER_TEMP:-/tmp}/ctxpack-summary.XXXXXX")"
         args+=(--summary "$tmp_summary")
 
-        npx -y "@kodyazicam/ctxpack@${INPUT_VERSION}" "${args[@]}"
+        npx -y "@kodyazicam/ctxpack@${INPUT_VERSION:-latest}" "${args[@]}"
 
         node -e '
           const fs = require("node:fs");

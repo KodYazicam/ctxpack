@@ -65,6 +65,41 @@ describe("walkFiles truncation", () => {
   });
 });
 
+describe("walkFiles ignore precedence", () => {
+  it("evaluates --ignore after nested .gitignore rules", () => {
+    const root = temp("ctxpack-precedence-");
+    mkdirSync(join(root, "pkg"));
+    writeFileSync(join(root, "pkg", ".gitignore"), "!generated.ts\n");
+    writeFileSync(join(root, "pkg", "generated.ts"), "export const generated = 1;\n");
+    writeFileSync(join(root, "pkg", "keep.ts"), "export const keep = 1;\n");
+    const paths = walkFiles({ root, extraIgnore: ["pkg/generated.ts"] }).map((file) => file.path);
+    expect(paths).not.toContain("pkg/generated.ts");
+    expect(paths).toContain("pkg/keep.ts");
+  });
+
+  it("still lets a nested .gitignore override the root .gitignore", () => {
+    const root = temp("ctxpack-precedence-");
+    writeFileSync(join(root, ".gitignore"), "*.log\n");
+    mkdirSync(join(root, "pkg"));
+    writeFileSync(join(root, "pkg", ".gitignore"), "!keep.log\n");
+    writeFileSync(join(root, "pkg", "keep.log"), "x\n");
+    writeFileSync(join(root, "app.log"), "x\n");
+    const paths = walkFiles({ root }).map((file) => file.path);
+    expect(paths).toContain("pkg/keep.log");
+    expect(paths).not.toContain("app.log");
+  });
+
+  it("honours a negated --ignore glob", () => {
+    const root = temp("ctxpack-precedence-");
+    writeFileSync(join(root, ".gitignore"), "*.log\n");
+    writeFileSync(join(root, "keep.log"), "x\n");
+    writeFileSync(join(root, "drop.log"), "x\n");
+    const paths = walkFiles({ root, extraIgnore: ["!keep.log"] }).map((file) => file.path);
+    expect(paths).toContain("keep.log");
+    expect(paths).not.toContain("drop.log");
+  });
+});
+
 describe("walkFiles include globs", () => {
   it("matches like gitignore: unanchored without a slash, anchored with one", () => {
     const root = temp("ctxpack-include-");

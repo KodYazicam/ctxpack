@@ -251,7 +251,7 @@ Always skipped:
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 
-`--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, `?`, and `[...]` character classes are supported, and `\` escapes a literal character.
+`--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, `?`, and `[...]` character classes are supported, and `\` escapes a literal character. A `!` pattern excludes again; the last matching pattern wins and nothing is included by default, so `--include 'src/**' --include '!src/vendor/**'` packs `src` without `vendor`.
 
 ## Gitignore, nested rules, and symlinks
 

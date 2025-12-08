@@ -28,7 +28,7 @@ Options:
       --no-redact          Do not redact secrets (not recommended)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
-      --include <glob>     Only include matching paths (repeatable)
+      --include <glob>     Only include matching paths (repeatable; ! excludes)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --dry-run            Print the keep/drop plan to stderr; write nothing
       --verbose            List every kept and dropped path on stderr

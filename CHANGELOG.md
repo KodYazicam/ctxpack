@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--include` now honours `!` negation: the last matching glob wins and
+  nothing is included by default, so
+  `--include 'src/**' --include '!src/vendor/**'` works instead of silently
+  including the negated path.
 - A `.gitignore` that is a directory, unreadable, or removed mid-walk no
   longer crashes the pack; it contributes no rules.
 - `--ignore` globs now take precedence over nested `.gitignore` files, as

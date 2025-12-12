@@ -94,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- PEM private keys are redacted as a whole block (RSA, EC, DSA, OPENSSH,
+  ENCRYPTED, and PGP), not just the `BEGIN` header, so the key material can no
+  longer reach the packed output. An unterminated block is redacted to the end
+  of the file.
 - Hardened `.gitignore` glob compilation: regex metacharacters are escaped,
   only `*`, `**`, and `?` are treated as operators, and oversized patterns are
   ignored instead of compiled.

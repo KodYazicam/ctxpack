@@ -91,6 +91,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (CJK highest, then accented Latin/Cyrillic/Arabic, then ASCII), so non-English
   source files are no longer under-budgeted. `tiktoken` is still used when
   installed.
+- Raised the coverage floor to 90% statements/lines/functions and 85% branches,
+  with new tests for CLI validation and stdout output, walker edge cases
+  (binary files, symlink loops, 4-byte UTF-8 truncation), character classes,
+  and the version fallback.
 
 ### Security
 

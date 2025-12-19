@@ -65,6 +65,36 @@ describe("walkFiles truncation", () => {
   });
 });
 
+describe("walkFiles edge cases", () => {
+  it("returns nothing for a missing root", () => {
+    expect(walkFiles({ root: join(temp("ctxpack-gone-"), "nope") })).toEqual([]);
+  });
+
+  it("skips binary extensions and binary contents but keeps empty files", () => {
+    const root = temp("ctxpack-binary-");
+    writeFileSync(join(root, "image.png"), "not really a png");
+    writeFileSync(join(root, "blob.dat"), "text\0binary");
+    writeFileSync(join(root, "empty.txt"), "");
+    writeFileSync(join(root, "text.txt"), "plain text\n");
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["empty.txt", "text.txt"]);
+  });
+
+  it("stops at a symlink loop", () => {
+    const root = temp("ctxpack-loop-");
+    mkdirSync(join(root, "dir"));
+    writeFileSync(join(root, "dir", "a.txt"), "a\n");
+    symlinkSync(join(root, "dir"), join(root, "dir", "self"));
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["dir/a.txt"]);
+  });
+
+  it("truncates at a four-byte UTF-8 boundary", () => {
+    const root = temp("ctxpack-emoji-");
+    writeFileSync(join(root, "emoji.txt"), "a😀b");
+    expect(walkFiles({ root, maxFileBytes: 4 })[0].content).toBe("a");
+    expect(walkFiles({ root, maxFileBytes: 5 })[0].content).toBe("a😀");
+  });
+});
+
 describe("walkFiles ignore files", () => {
   it("skips a .gitignore that is a directory at the root and nested", () => {
     const root = temp("ctxpack-ignore-dir-");

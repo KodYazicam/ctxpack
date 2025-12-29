@@ -14,6 +14,8 @@ export interface PackOptions {
   redact?: boolean;
   tree?: boolean;
   maxFileBytes?: number;
+  /** Absolute paths that must never be packed (e.g. the CLI's own output). */
+  skipPaths?: string[];
 }
 
 export interface PackedFile {
@@ -73,6 +75,7 @@ export function pack(options: PackOptions): PackResult {
     extraIgnore: options.extraIgnore,
     include: options.include,
     maxFileBytes: options.maxFileBytes,
+    skipPaths: options.skipPaths,
   });
 
   const secrets: Array<SecretHit & { path: string }> = [];

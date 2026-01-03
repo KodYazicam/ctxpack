@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Git-aware filtering: `--changed`, `--since <ref>`, and `--staged` pack only
+  the files in a diff (plus untracked files for a working-tree comparison).
+  The library exports `changedFiles()` and accepts `onlyPaths` on `pack()` /
+  `walkFiles()`.
 - Character classes (`[0-9]`, `[!abc]`) in `.gitignore`, `--ignore`, and
   `--include` globs.
 - `--max-file-bytes <n>` on the CLI, matching the MCP tool and library option.

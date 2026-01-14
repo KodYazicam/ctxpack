@@ -33,6 +33,18 @@ describe("walkFiles symlinks", () => {
     symlinkSync(join(root, "real.txt"), join(root, "alias.txt"));
     expect(walkFiles({ root }).map((file) => file.path).sort()).toEqual(["alias.txt", "real.txt"]);
   });
+
+  it("packs a directory under its real path when a symlink also points at it", () => {
+    const root = temp("ctxpack-dedupe-");
+    mkdirSync(join(root, "pkg"));
+    writeFileSync(join(root, "pkg", "a.txt"), "a\n");
+    // The link sorts before the real directory, so a naive walk would use it.
+    symlinkSync(join(root, "pkg"), join(root, "a-link"));
+    const first = walkFiles({ root }).map((file) => file.path);
+    const second = walkFiles({ root }).map((file) => file.path);
+    expect(first).toEqual(["pkg/a.txt"]);
+    expect(second).toEqual(first);
+  });
 });
 
 describe("walkFiles truncation", () => {

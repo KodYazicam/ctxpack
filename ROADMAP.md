@@ -19,4 +19,4 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 ## Later
 
 - [ ] Tree-sitter-aware packing for large files
-- [ ] `ctxpack diff` for comparing two snapshots
+- [x] `ctxpack diff` for comparing two snapshots

@@ -1,0 +1,153 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { diffSnapshots, formatDiff, readSnapshot } from "../src/diff.js";
+import { pack } from "../src/pack.js";
+import { run } from "../src/cli.js";
+
+function project(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "ctxpack-diff-"));
+  for (const [rel, body] of Object.entries(files)) {
+    const abs = join(root, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, body);
+  }
+  return root;
+}
+
+function capture(argv: string[]): { code: number; stdout: string; errors: string } {
+  const chunks: string[] = [];
+  const errors: string[] = [];
+  const origWrite = process.stdout.write;
+  const origErr = console.error;
+  process.stdout.write = ((chunk: unknown) => {
+    chunks.push(String(chunk));
+    return true;
+  }) as typeof process.stdout.write;
+  console.error = (msg?: unknown) => {
+    errors.push(String(msg ?? ""));
+  };
+  let code: number;
+  try {
+    code = run(argv);
+  } finally {
+    process.stdout.write = origWrite;
+    console.error = origErr;
+  }
+  return { code, stdout: chunks.join(""), errors: errors.join("\n") };
+}
+
+describe("readSnapshot", () => {
+  it("packs a directory into a snapshot", () => {
+    const root = project({ "b.ts": "export const b = 1;\n", "a.ts": "export const a = 1;\n" });
+    const snapshot = readSnapshot(root);
+    expect(snapshot.root).toBe(root);
+    expect(snapshot.files.map((file) => file.path)).toEqual(["a.ts", "b.ts"]);
+    expect(snapshot.tokens).toBe(snapshot.files.reduce((sum, file) => sum + file.tokens, 0));
+  });
+
+  it("reads a JSON pack written by the CLI", () => {
+    const root = project({ "src/index.ts": "export const n = 1;\n", "README.md": "# demo\n" });
+    const packFile = join(mkdtempSync(join(tmpdir(), "ctxpack-diff-json-")), "pack.json");
+    writeFileSync(packFile, pack({ root, format: "json" }).output);
+    const snapshot = readSnapshot(packFile);
+    expect(snapshot.root).toBe(root);
+    expect(snapshot.files.map((file) => file.path).sort()).toEqual(["README.md", "src/index.ts"]);
+    expect(snapshot.files.every((file) => file.content.length > 0)).toBe(true);
+  });
+
+  it("rejects missing paths, malformed JSON, and non-pack JSON", () => {
+    const root = project({ "a.ts": "a\n" });
+    expect(() => readSnapshot(join(root, "missing"))).toThrow(/cannot read/);
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-diff-bad-"));
+    const bad = join(dir, "bad.json");
+    writeFileSync(bad, "not json");
+    expect(() => readSnapshot(bad)).toThrow(/invalid JSON/);
+    const shape = join(dir, "shape.json");
+    writeFileSync(shape, JSON.stringify({ files: [{ path: "x" }] }));
+    expect(() => readSnapshot(shape)).toThrow(/needs string path and content/);
+    writeFileSync(shape, JSON.stringify({ nope: true }));
+    expect(() => readSnapshot(shape)).toThrow(/missing files array/);
+    writeFileSync(shape, JSON.stringify([1, 2]));
+    expect(() => readSnapshot(shape)).toThrow(/not a ctxpack JSON pack/);
+  });
+});
+
+describe("diffSnapshots", () => {
+  it("classifies added, removed, changed, and unchanged files", () => {
+    const before = project({ "keep.ts": "same\n", "change.ts": "one\n", "gone.ts": "gone\n" });
+    const after = project({ "keep.ts": "same\n", "change.ts": "two\n", "new.ts": "new\n" });
+    const diff = diffSnapshots(readSnapshot(before), readSnapshot(after));
+
+    expect(diff.added.map((file) => file.path)).toEqual(["new.ts"]);
+    expect(diff.removed.map((file) => file.path)).toEqual(["gone.ts"]);
+    expect(diff.changed.map((file) => file.path)).toEqual(["change.ts"]);
+    expect(diff.unchanged).toBe(1);
+    expect(diff.before.files).toBe(3);
+    expect(diff.after.files).toBe(3);
+    expect(diff.fileDelta).toBe(0);
+    expect(diff.changed[0].beforeTokens).toBeGreaterThan(0);
+    expect(diff.changed[0].afterTokens).toBeGreaterThan(0);
+  });
+
+  it("reports an empty diff and formats it", () => {
+    const root = project({ "a.ts": "a\n" });
+    const diff = diffSnapshots(readSnapshot(root), readSnapshot(root));
+    expect(diff.tokenDelta).toBe(0);
+    expect(diff.unchanged).toBe(1);
+    const text = formatDiff(diff);
+    expect(text).toContain("delta   files=0  tokens≈0");
+    expect(text).toContain("no changes");
+  });
+});
+
+describe("ctxpack diff command", () => {
+  it("prints a human report", () => {
+    const before = project({ "a.ts": "one\n" });
+    const after = project({ "a.ts": "two\n", "b.ts": "new\n" });
+    const { code, stdout } = capture(["diff", before, after]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("added    b.ts");
+    expect(stdout).toContain("changed  a.ts");
+    expect(stdout).toContain("unchanged 0 file(s)");
+  });
+
+  it("prints JSON with --json", () => {
+    const before = project({ "a.ts": "one\n" });
+    const after = project({ "a.ts": "two\n" });
+    const { code, stdout } = capture(["diff", before, after, "--json"]);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout);
+    expect(parsed.changed[0].path).toBe("a.ts");
+    expect(parsed.before.files).toBe(1);
+  });
+
+  it("shows help", () => {
+    const logs: string[] = [];
+    const orig = console.log;
+    console.log = (msg?: unknown) => {
+      logs.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run(["diff", "--help"]);
+    } finally {
+      console.log = orig;
+    }
+    expect(code).toBe(0);
+    expect(logs.join("\n")).toContain("ctxpack diff");
+  });
+
+  it("rejects bad arguments and unreadable inputs", () => {
+    const root = project({ "a.ts": "a\n" });
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-diff-cli-"));
+    const bad = join(dir, "bad.json");
+    writeFileSync(bad, "not json");
+    expect(capture(["diff"]).code).toBe(1);
+    expect(capture(["diff", root]).code).toBe(1);
+    expect(capture(["diff", root, root, "--bogus"]).code).toBe(1);
+    expect(capture(["diff", root, join(root, "missing")]).code).toBe(1);
+    expect(capture(["diff", root, bad]).code).toBe(1);
+  });
+});

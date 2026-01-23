@@ -1,0 +1,172 @@
+import { readFileSync, statSync } from "node:fs";
+import { estimateTokens } from "./tokens.js";
+import { pack } from "./pack.js";
+
+export interface SnapshotFile {
+  path: string;
+  tokens: number;
+  size: number;
+  content: string;
+}
+
+export interface Snapshot {
+  root: string;
+  /** Sum of the per-file token estimates, so packs and directories compare. */
+  tokens: number;
+  files: SnapshotFile[];
+}
+
+export type FileStatus = "added" | "removed" | "changed";
+
+export interface FileChange {
+  path: string;
+  status: FileStatus;
+  beforeTokens?: number;
+  afterTokens?: number;
+}
+
+export interface SnapshotDiff {
+  before: { root: string; files: number; tokens: number };
+  after: { root: string; files: number; tokens: number };
+  fileDelta: number;
+  tokenDelta: number;
+  added: FileChange[];
+  removed: FileChange[];
+  changed: FileChange[];
+  unchanged: number;
+}
+
+/**
+ * Read a snapshot from a directory (packed in memory with the default
+ * options) or from a JSON pack written by `ctxpack --format json`.
+ */
+export function readSnapshot(path: string): Snapshot {
+  let isDirectory: boolean;
+  try {
+    isDirectory = statSync(path).isDirectory();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`cannot read ${path}: ${message}`);
+  }
+  if (isDirectory) {
+    const result = pack({ root: path });
+    const files = result.files.map((file) => ({
+      path: file.path,
+      tokens: file.tokens,
+      size: file.size,
+      content: file.content,
+    }));
+    return { root: path, tokens: sumTokens(files), files };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`invalid JSON in ${path}: ${message}`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${path} is not a ctxpack JSON pack`);
+  }
+  const packJson = parsed as { root?: unknown; files?: unknown };
+  if (!Array.isArray(packJson.files)) {
+    throw new Error(`${path} is not a ctxpack JSON pack (missing files array)`);
+  }
+  const files: SnapshotFile[] = packJson.files.map((entry, index) => {
+    if (typeof entry !== "object" || entry === null) {
+      throw new Error(`${path}: files[${index}] is not an object`);
+    }
+    const file = entry as { path?: unknown; content?: unknown; tokens?: unknown; size?: unknown };
+    if (typeof file.path !== "string" || typeof file.content !== "string") {
+      throw new Error(`${path}: files[${index}] needs string path and content`);
+    }
+    return {
+      path: file.path,
+      tokens: typeof file.tokens === "number" ? file.tokens : estimateTokens(file.content),
+      size: typeof file.size === "number" ? file.size : Buffer.byteLength(file.content),
+      content: file.content,
+    };
+  });
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    root: typeof packJson.root === "string" ? packJson.root : path,
+    tokens: sumTokens(files),
+    files,
+  };
+}
+
+function sumTokens(files: SnapshotFile[]): number {
+  return files.reduce((total, file) => total + file.tokens, 0);
+}
+
+/** Compare two snapshots by path and packed content. */
+export function diffSnapshots(before: Snapshot, after: Snapshot): SnapshotDiff {
+  const beforeByPath = new Map(before.files.map((file) => [file.path, file]));
+  const afterByPath = new Map(after.files.map((file) => [file.path, file]));
+  const added: FileChange[] = [];
+  const removed: FileChange[] = [];
+  const changed: FileChange[] = [];
+  let unchanged = 0;
+
+  for (const [path, oldFile] of beforeByPath) {
+    const newFile = afterByPath.get(path);
+    if (!newFile) {
+      removed.push({ path, status: "removed", beforeTokens: oldFile.tokens });
+    } else if (newFile.content !== oldFile.content) {
+      changed.push({
+        path,
+        status: "changed",
+        beforeTokens: oldFile.tokens,
+        afterTokens: newFile.tokens,
+      });
+    } else {
+      unchanged += 1;
+    }
+  }
+  for (const [path, newFile] of afterByPath) {
+    if (!beforeByPath.has(path)) {
+      added.push({ path, status: "added", afterTokens: newFile.tokens });
+    }
+  }
+  const byPath = (a: FileChange, b: FileChange): number => a.path.localeCompare(b.path);
+  added.sort(byPath);
+  removed.sort(byPath);
+  changed.sort(byPath);
+
+  return {
+    before: { root: before.root, files: before.files.length, tokens: before.tokens },
+    after: { root: after.root, files: after.files.length, tokens: after.tokens },
+    fileDelta: after.files.length - before.files.length,
+    tokenDelta: after.tokens - before.tokens,
+    added,
+    removed,
+    changed,
+    unchanged,
+  };
+}
+
+function signed(value: number): string {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+/** Human-readable report. */
+export function formatDiff(diff: SnapshotDiff): string {
+  const lines = [
+    `before  ${diff.before.root}  files=${diff.before.files}  tokens≈${diff.before.tokens}`,
+    `after   ${diff.after.root}  files=${diff.after.files}  tokens≈${diff.after.tokens}`,
+    `delta   files=${signed(diff.fileDelta)}  tokens≈${signed(diff.tokenDelta)}`,
+    "",
+  ];
+  for (const file of diff.added) lines.push(`added    ${file.path}  +${file.afterTokens}`);
+  for (const file of diff.removed) lines.push(`removed  ${file.path}  -${file.beforeTokens}`);
+  for (const file of diff.changed) {
+    lines.push(`changed  ${file.path}  ${file.beforeTokens} → ${file.afterTokens}`);
+  }
+  if (!diff.added.length && !diff.removed.length && !diff.changed.length) {
+    lines.push("no changes");
+  } else {
+    lines.push(`unchanged ${diff.unchanged} file(s)`);
+  }
+  return lines.join("\n") + "\n";
+}

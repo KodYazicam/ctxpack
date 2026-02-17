@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- \`--fail-on-secrets\` (CLI, \`ctxpack.config.json\`, and the GitHub Action's
+  \`fail-on-secrets\` input) exits \`1\` when a secret-like string is in the
+  packed output, even after redaction, so CI can stop and a human can look.
+  \`--no-fail-on-secrets\` overrides a config that enables it, and the guard
+  also runs with \`--dry-run\`.
 - GNU-style argument handling: `--flag=value` for every long option that
   takes a value, `--` to treat the rest of the command line as paths, and an
   error for a second positional path instead of silently packing the last one.

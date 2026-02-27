@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { findSecrets, type SecretHit } from "./secrets.js";
 import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
 import { changedFiles } from "./git.js";
+import { diffSnapshots, formatDiff, readSnapshot, type SnapshotDiff } from "./diff.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
 
@@ -127,6 +128,25 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
     truncated: hits.length > limit,
     hits: hits.slice(0, limit),
   };
+}
+
+export interface DiffContextInput {
+  /** Directory or JSON pack to use as the baseline. */
+  before: string;
+  /** Directory or JSON pack to compare against the baseline. */
+  after: string;
+}
+
+export interface DiffContextOutput {
+  diff: SnapshotDiff;
+  report: string;
+}
+
+export function diffContext(input: DiffContextInput): DiffContextOutput {
+  const before = readSnapshot(resolve(input.before));
+  const after = readSnapshot(resolve(input.after));
+  const diff = diffSnapshots(before, after);
+  return { diff, report: formatDiff(diff) };
 }
 
 export function estimateTextTokens(text: string): number {

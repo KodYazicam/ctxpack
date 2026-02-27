@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- MCP `diff_context` tool: compares two directories or JSON packs and returns
+  the added, removed, and changed files plus the token delta, mirroring
+  `ctxpack diff`.
 - \`--fail-on-secrets\` (CLI, \`ctxpack.config.json\`, and the GitHub Action's
   \`fail-on-secrets\` input) exits \`1\` when a secret-like string is in the
   packed output, even after redaction, so CI can stop and a human can look.

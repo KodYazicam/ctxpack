@@ -30,6 +30,7 @@ Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 - Google API keys (`AIza…`)
 - Telegram bot tokens
 - npm access tokens (`npm_…`)
+- Discord bot tokens, PyPI tokens (`pypi-…`), Postman API keys (`PMAK-…`), Shopify access tokens (`shpat_…`), Twilio API keys (`SK` + hex), and Azure Storage `AccountKey=` values
 - PEM private keys
 - Quoted `password=` / `api_key=` assignments
 

@@ -52,6 +52,12 @@ export interface WalkOptions {
   maxFileBytes?: number;
   include?: string[];
   /**
+   * Apply the built-in noise ignores (node_modules, dist, lockfiles, .env…).
+   * Defaults to true; `.gitignore` and `extraIgnore` always apply. Set false
+   * together with a narrow `include` to reach a generated file.
+   */
+  defaultIgnores?: boolean;
+  /**
    * Absolute paths that must never be packed, e.g. the file the CLI is about
    * to write. Applied before ignore/include rules so an explicit `--include`
    * cannot bring them back.
@@ -99,7 +105,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   } catch {
     return [];
   }
-  const rules = loadIgnoreRules(root);
+  const rules = loadIgnoreRules(root, { defaults: options.defaultIgnores !== false });
   const extraRules = compileIgnorePatterns(options.extraIgnore ?? []);
   const include = (options.include ?? [])
     .map((pattern) => pattern.replace(/^\.\//, ""))

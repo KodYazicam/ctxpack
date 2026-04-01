@@ -53,7 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A directory-only rule that ends in `/**/` no longer hides files directly under the matched directory: `foo/**/` keeps `foo/a.txt` (git only matches the directory `foo/sub`), while `foo/sub/a.txt` stays hidden as before.
+- A slash inside a bracket expression is a class member, not a path separator: `[a/b].txt` now matches `a.txt` and `b.txt` like git's wildmatch instead of splitting into two broken segments, and the pattern is still anchored because git anchors on any slash.
+- An escaped separator after a globstar (`**\/x`) still has to match a real slash, so the globstar consumes at least one component: `a/x` matches, `x` does not, exactly like git.
+- A directory-only rule that ends in `/**/` no longer hides files directly under the matched directory: `foo/**/` keeps `foo/a.txt` (git only matches the directory `foo/sub`), while `foo/sub/a.txt` stays hidden as before. A plain trailing `/**` also leaves the directory itself alone (`abc/**` does not hide `abc`), so a negation below it can still apply.
 - `.git` is never packed, even when a `.gitignore` negation (`!**`) would re-include it. git refuses to track anything inside it, and packing it dumped hooks, objects, and config into the context.
 - A `--since` value that starts with `-` is rejected as an invalid git revision instead of being passed to git as an option: `--since=--output=<file>` could make git write to an arbitrary path, and `--ext-diff` could run an external diff driver. The check lives in `changedFiles()`, so the CLI, the library, and the MCP tool are all covered.
 - A failed `--out` write no longer leaves a `--summary` file behind: the

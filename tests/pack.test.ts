@@ -217,6 +217,11 @@ describe("pack", () => {
     expect(result.output).not.toContain("generated = 1");
   });
 
+  it("is deterministic: the same tree packs to the same output", () => {
+    const root = fixture();
+    expect(pack({ root, maxTokens: 20_000 }).output).toBe(pack({ root, maxTokens: 20_000 }).output);
+  });
+
   it("does not break markdown fences when a file contains backticks", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-fence-"));
     writeFileSync(join(dir, "note.md"), "```\nsecret fence\n```\n");

@@ -198,3 +198,66 @@ describe("walker matches git on seeded random combinations", () => {
     expect(mismatches).toEqual([]);
   }, 60_000);
 });
+
+describe("walker honours ignores from outside the packed root", () => {
+  function writeTree(root: string, files: string[]): void {
+    for (const file of files) {
+      const abs = join(root, file);
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, "x\n");
+    }
+  }
+
+  it("applies a parent .gitignore and .git/info/exclude", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-ancestor-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    writeFileSync(join(repoRoot, ".gitignore"), "*.generated.ts\n");
+    writeFileSync(join(repoRoot, ".git", "info", "exclude"), "excluded.txt\n");
+    writeTree(repoRoot, [
+      "packages/app/src/a.ts",
+      "packages/app/src/x.generated.ts",
+      "packages/app/excluded.txt",
+      "packages/app/keep.txt",
+    ]);
+
+    const root = join(repoRoot, "packages", "app");
+    const ours = walkFiles({ root })
+      .map((file) => file.path)
+      .sort();
+    expect(ours).toEqual(["keep.txt", "src/a.ts"]);
+    expect(ours).toEqual(gitIgnoredAwareFiles(root));
+  });
+
+  it("packs nothing when an ancestor ignores the packed root", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-ancestor-root-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    writeFileSync(join(repoRoot, ".gitignore"), "ignored-dir/\n");
+    writeTree(repoRoot, ["ignored-dir/file.txt"]);
+
+    const root = join(repoRoot, "ignored-dir");
+    expect(walkFiles({ root })).toEqual([]);
+    expect(gitIgnoredAwareFiles(root)).toEqual([]);
+  });
+
+  it("reads the shared info/exclude from a linked worktree", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-worktree-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    execFileSync("git", ["-C", repoRoot, "config", "user.email", "test@example.com"]);
+    execFileSync("git", ["-C", repoRoot, "config", "user.name", "ctxpack test"]);
+    writeFileSync(join(repoRoot, "README.md"), "root\n");
+    execFileSync("git", ["-C", repoRoot, "add", "."]);
+    execFileSync("git", ["-C", repoRoot, "commit", "-qm", "one"]);
+    writeFileSync(join(repoRoot, ".git", "info", "exclude"), "excluded.txt\n");
+
+    const worktree = join(mkdtempSync(join(tmpdir(), "ctxpack-worktree-link-")), "wt");
+    execFileSync("git", ["-C", repoRoot, "worktree", "add", "-q", worktree]);
+    writeTree(worktree, ["pkg/excluded.txt", "pkg/keep.txt"]);
+
+    const root = join(worktree, "pkg");
+    const ours = walkFiles({ root })
+      .map((file) => file.path)
+      .sort();
+    expect(ours).toEqual(["keep.txt"]);
+    expect(ours).toEqual(gitIgnoredAwareFiles(root));
+  });
+});

@@ -1,0 +1,138 @@
+import { extname } from "node:path";
+import { assertRoot } from "./pack.js";
+import { findSecrets } from "./secrets.js";
+import { estimateTokens } from "./tokens.js";
+import { walkFiles } from "./walk.js";
+
+export interface StatsOptions {
+  root: string;
+  /** How many entries the largest-file list holds. Defaults to 10. */
+  top?: number;
+  include?: string[];
+  ignore?: string[];
+  maxFileBytes?: number;
+  /** Apply the built-in noise ignores. Defaults to true. */
+  defaultIgnores?: boolean;
+}
+
+export interface ExtensionStats {
+  /** Lowercase extension with its dot, or "(none)" for extensionless files. */
+  extension: string;
+  files: number;
+  bytes: number;
+  tokens: number;
+}
+
+export interface FileStats {
+  path: string;
+  bytes: number;
+  tokens: number;
+}
+
+export interface RepoStats {
+  root: string;
+  files: number;
+  /** On-disk size of the packed files. */
+  bytes: number;
+  /** Estimated tokens of the packed content (after any truncation). */
+  tokens: number;
+  secrets: number;
+  byExtension: ExtensionStats[];
+  largest: FileStats[];
+}
+
+/**
+ * Aggregate what a pack of `root` would contain. Reuses [walkFiles], so every
+ * ignore rule, binary skip, and truncation behaves exactly like `pack`.
+ */
+export function collectStats(options: StatsOptions): RepoStats {
+  assertRoot(options.root);
+  const top = options.top ?? 10;
+  if (!Number.isInteger(top) || top < 0) {
+    throw new Error("top must be a non-negative integer");
+  }
+  const files = walkFiles({
+    root: options.root,
+    include: options.include,
+    extraIgnore: options.ignore,
+    maxFileBytes: options.maxFileBytes,
+    defaultIgnores: options.defaultIgnores,
+  });
+
+  let bytes = 0;
+  let tokens = 0;
+  let secrets = 0;
+  const extensions = new Map<string, ExtensionStats>();
+  const largest: FileStats[] = [];
+  for (const file of files) {
+    const fileTokens = estimateTokens(file.content);
+    bytes += file.size;
+    tokens += fileTokens;
+    secrets += findSecrets(file.content).length;
+    const extension = extname(file.path).toLowerCase() || "(none)";
+    const bucket = extensions.get(extension) ?? { extension, files: 0, bytes: 0, tokens: 0 };
+    bucket.files += 1;
+    bucket.bytes += file.size;
+    bucket.tokens += fileTokens;
+    extensions.set(extension, bucket);
+    largest.push({ path: file.path, bytes: file.size, tokens: fileTokens });
+  }
+
+  const byExtension = [...extensions.values()].sort(
+    (a, b) =>
+      b.tokens - a.tokens ||
+      b.bytes - a.bytes ||
+      (a.extension < b.extension ? -1 : a.extension > b.extension ? 1 : 0),
+  );
+  largest.sort(
+    (a, b) => b.tokens - a.tokens || b.bytes - a.bytes || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+  );
+
+  return {
+    root: options.root,
+    files: files.length,
+    bytes,
+    tokens,
+    secrets,
+    byExtension,
+    largest: largest.slice(0, top),
+  };
+}
+
+/** Human-readable report, mirroring the `ctxpack stats` output. */
+export function formatStats(stats: RepoStats): string {
+  const lines = [
+    `root      ${stats.root}`,
+    `files     ${stats.files}`,
+    `bytes     ${stats.bytes}`,
+    `tokens≈   ${stats.tokens}`,
+    `secrets   ${stats.secrets}`,
+    "",
+    "by extension:",
+  ];
+  if (stats.byExtension.length === 0) {
+    lines.push("  (no files)");
+  } else {
+    const extWidth = Math.max(...stats.byExtension.map((entry) => entry.extension.length));
+    const filesWidth = Math.max(...stats.byExtension.map((entry) => String(entry.files).length));
+    const bytesWidth = Math.max(...stats.byExtension.map((entry) => String(entry.bytes).length));
+    for (const entry of stats.byExtension) {
+      lines.push(
+        `  ${entry.extension.padEnd(extWidth)}  ${String(entry.files).padStart(filesWidth)} files  ${String(entry.bytes).padStart(bytesWidth)} bytes  tokens≈${entry.tokens}`,
+      );
+    }
+  }
+  lines.push("", "largest files:");
+  if (stats.largest.length === 0) {
+    lines.push("  (no files)");
+  } else {
+    const tokensWidth = Math.max(...stats.largest.map((entry) => String(entry.tokens).length));
+    const bytesWidth = Math.max(...stats.largest.map((entry) => String(entry.bytes).length));
+    for (const entry of stats.largest) {
+      lines.push(
+        `  tokens≈${String(entry.tokens).padStart(tokensWidth)}  ${String(entry.bytes).padStart(bytesWidth)} bytes  ${entry.path}`,
+      );
+    }
+  }
+  return lines.join("\n") + "\n";
+}

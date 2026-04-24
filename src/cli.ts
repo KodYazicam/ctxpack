@@ -5,6 +5,7 @@ import { pack, type OutputFormat } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
 import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
+import { collectStats, formatStats } from "./stats.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -20,6 +21,7 @@ Usage:
   ctxpack [dir] [options]
   ctxpack mcp
   ctxpack diff <before> <after> [--json]
+  ctxpack stats [dir] [options]
 
 MCP:
   ctxpack mcp starts a stdio Model Context Protocol server for AI agents.
@@ -28,6 +30,11 @@ MCP:
 Diff:
   ctxpack diff compares two directories or JSON packs: added, removed, and
   changed files plus the token delta. --json prints the structured result.
+
+Stats:
+  ctxpack stats summarizes what a pack would contain: file count, bytes,
+  estimated tokens, secret-like hits, a per-extension breakdown, and the
+  largest files. --json prints the structured RepoStats object.
 
 Options:
   -o, --out <file>         Write to file instead of stdout
@@ -127,6 +134,35 @@ Output:
 
 Exit codes: 0 when the comparison succeeded, even when files differ;
 1 for bad arguments or unreadable inputs.
+`.trim();
+}
+
+function statsHelp(): string {
+  return `
+ctxpack stats — what would a pack contain?
+
+Usage:
+  ctxpack stats [dir] [options]
+
+Prints file count, bytes, estimated tokens, and secret-like hits, plus a
+per-extension breakdown and the largest files. It walks with the same
+options as pack, so ignore rules, binary skipping, and truncation match.
+
+Options:
+      --json               Print the structured RepoStats object
+      --top <n>            Entries in the largest-file list (default: 10)
+      --include <glob>     Only scan matching paths (repeatable; ! excludes)
+      --ignore <glob>      Extra ignore glob (repeatable)
+      --max-file-bytes <n> Truncate files larger than n bytes
+      --no-default-ignores Disable built-in ignores
+      --default-ignores    Re-enable built-in ignores (default)
+      --config <file>      Load options from a JSON config
+                           (default: ctxpack.config.json in [dir])
+      --no-config          Ignore the config file
+  -h, --help               Show this help
+
+Exit codes: 0 on success; 1 for a missing root, an invalid --top, or a
+bad option.
 `.trim();
 }
 
@@ -332,9 +368,139 @@ function runDiff(argv: string[]): number {
   }
 }
 
+function runStats(argv: string[]): number {
+  const rest = [...argv];
+  const include: string[] = [];
+  const ignore: string[] = [];
+  let json = false;
+  let top: number | undefined;
+  let root = ".";
+  let rootSet = false;
+  let maxFileBytes: number | undefined;
+  let defaultIgnores: boolean | undefined;
+  let configPath: string | undefined;
+  let noConfig = false;
+
+  const take = (flag: string, inline: string | undefined): string => {
+    if (inline !== undefined) {
+      if (inline === "") throw new Error(`${flag} requires a value`);
+      return inline;
+    }
+    const next = rest.shift();
+    if (next === undefined || next === "" || next.startsWith("-")) {
+      throw new Error(`${flag} requires a value`);
+    }
+    return next;
+  };
+
+  try {
+    while (rest.length) {
+      let token = rest.shift() as string;
+      if (token === "--") {
+        for (const path of rest) {
+          if (rootSet) throw new Error(`unexpected argument: ${path}`);
+          root = path;
+          rootSet = true;
+        }
+        break;
+      }
+      let inline: string | undefined;
+      if (token.startsWith("--")) {
+        const eq = token.indexOf("=");
+        if (eq !== -1) {
+          inline = token.slice(eq + 1);
+          token = token.slice(0, eq);
+        }
+      }
+      let takesValue = false;
+      switch (token) {
+        case "-h":
+        case "--help":
+          console.log(statsHelp());
+          return 0;
+        case "--json":
+          json = true;
+          break;
+        case "--top":
+          takesValue = true;
+          top = Number(take(token, inline));
+          break;
+        case "--include":
+          takesValue = true;
+          include.push(take(token, inline));
+          break;
+        case "--ignore":
+          takesValue = true;
+          ignore.push(take(token, inline));
+          break;
+        case "--max-file-bytes":
+          takesValue = true;
+          maxFileBytes = Number(take(token, inline));
+          break;
+        case "--no-default-ignores":
+          defaultIgnores = false;
+          break;
+        case "--default-ignores":
+          defaultIgnores = true;
+          break;
+        case "--config":
+          takesValue = true;
+          configPath = take(token, inline);
+          break;
+        case "--no-config":
+          noConfig = true;
+          break;
+        default:
+          if (token.startsWith("-")) throw new Error(`Unknown option: ${token}`);
+          if (rootSet) throw new Error(`unexpected argument: ${token}`);
+          root = token;
+          rootSet = true;
+      }
+      if (inline !== undefined && !takesValue) {
+        throw new Error(`${token} does not take a value`);
+      }
+    }
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+
+  const resolved = resolve(root);
+  let config: CtxpackConfig | undefined;
+  let resolvedConfig: string | undefined;
+  if (!noConfig) {
+    try {
+      resolvedConfig = resolveConfigPath(resolved, configPath);
+      if (resolvedConfig) config = loadConfig(resolvedConfig);
+    } catch (error) {
+      console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+
+  try {
+    const stats = collectStats({
+      root: resolved,
+      top,
+      include: [...(config?.include ?? []), ...include],
+      ignore: [...(config?.ignore ?? []), ...ignore],
+      maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
+      defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
+    });
+    process.stdout.write(json ? `${JSON.stringify(stats, null, 2)}\n` : formatStats(stats));
+    return 0;
+  } catch (error) {
+    console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
 export function run(argv: string[]): number {
   if (argv[0] === "diff") {
     return runDiff(argv.slice(1));
+  }
+  if (argv[0] === "stats") {
+    return runStats(argv.slice(1));
   }
   if (argv[0] === "mcp") {
     const rest = argv.slice(1);

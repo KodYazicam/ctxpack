@@ -14,8 +14,10 @@ walker treats differently:
 | `dist/bundle.js` | A build artifact: dropped by `.gitignore` and the built-in defaults |
 | `debug.log` | Dropped by `*.log` |
 
-`dist/bundle.js` and `debug.log` are committed on purpose (with `git add -f`)
-so the demo has something to drop; a real project would not track them.
+`dist/bundle.js`, `debug.log`, and `src/types.generated.ts` are committed on
+purpose (with `git add -f`) so the demo has something to drop; a real project
+would not track them. This is a fixture for packing, not a runnable app:
+there is nothing to install.
 
 ## Try it
 

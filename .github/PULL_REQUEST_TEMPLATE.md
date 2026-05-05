@@ -20,4 +20,4 @@ Closes #
 - [ ] `npm test` / `pytest` passes locally
 - [ ] README or docs updated if behaviour changed
 - [ ] No secrets, tokens, or personal data added
-- [ ] License and attribution unchanged
+- [ ] Changes are compatible with the MIT-0 license

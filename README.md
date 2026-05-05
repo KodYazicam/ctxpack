@@ -11,7 +11,7 @@
   <a href="https://github.com/KodYazicam/ctxpack/actions"><img src="https://img.shields.io/github/actions/workflow/status/KodYazicam/ctxpack/ci.yml?style=flat-square" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@kodyazicam/ctxpack"><img src="https://img.shields.io/npm/v/@kodyazicam/ctxpack?style=flat-square" alt="npm"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square" alt="Node">
-  <img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/license-MIT--0-2ea44f?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/author-KodYazicam-0D0D0D?style=flat-square" alt="Author">
 </p>
 
@@ -513,8 +513,8 @@ A checked-in, reproducible fixture lives in [`examples/demo`](examples/demo/READ
 
 ## License
 
-Apache-2.0. See [LICENSE](./LICENSE).
+MIT-0 (MIT No Attribution). See [LICENSE](./LICENSE).
 
-Commercial use, modification, and distribution are permitted under the Apache License 2.0. Keep the license text with distributed copies.
+Use, modify, and distribute freely, including commercially, with no attribution requirement.
 
 <p align="center"><sub>Built by <a href="https://github.com/KodYazicam">KodYazicam</a></sub></p>

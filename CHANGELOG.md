@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The walker is now traversal-faithful for directory-only rules: a negation
+  such as `!**/` no longer re-includes the files inside an ignored directory,
+  and `foo/**/` no longer re-excludes a file under `foo/sub` after
+  `!foo/sub/` un-ignored that directory. Both cases match `git ls-files`, and
+  the seeded differential test grew the two pattern combinations.
+
 ## [1.2.1] - 2026-12-16
 
 ### Changed

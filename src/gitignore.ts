@@ -567,7 +567,15 @@ function matchesRule(
     }
     for (let k = earliest; earliest !== -1 && k <= parts.length; k += 1) {
       if (k < parts.length) {
-        if (!rule.directoryOnly || k > earliest) return true;
+        // A directory-only rule never matches inside a file path in the
+        // walker's strict mode: `!**/` must not re-include the file `a/b/c`.
+        // The end-of-path check below still matches real directories.
+        if (
+          !rule.directoryOnly ||
+          (k > earliest && (allowPrefix || isDir))
+        ) {
+          return true;
+        }
         continue;
       }
       if (rule.directoryOnly) {

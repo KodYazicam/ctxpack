@@ -629,6 +629,26 @@ describe("cli", () => {
     expect(errors.join("\n")).not.toContain("left in output");
   });
 
+  it("rejects --out and --summary pointing at the same file", () => {
+    const root = fixture();
+    const same = join(mkdtempSync(join(tmpdir(), "ctxpack-same-out-")), "same.md");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "-o", same, "--summary", same]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("must point at different files");
+    // Nothing was written: the pack is not replaced by the summary.
+    expect(existsSync(same)).toBe(false);
+  });
+
   it("reports write errors instead of throwing", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-write-"));

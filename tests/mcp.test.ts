@@ -123,6 +123,30 @@ describe("mcp tools", () => {
     expect(estimateTextTokens("")).toBe(0);
   });
 
+  it("defaults the root to the process cwd", () => {
+    const root = fixture();
+    const cwd = process.cwd();
+    try {
+      process.chdir(root);
+      expect(packContext().root).toBe(root);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  it("scans the cwd when no root or text is given", () => {
+    const empty = mkdtempSync(join(tmpdir(), "ctxpack-mcp-cwd-"));
+    const cwd = process.cwd();
+    try {
+      process.chdir(empty);
+      const result = scanSecrets();
+      expect(result.root).toBe(empty);
+      expect(result.scannedFiles).toBe(0);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it("creates an MCP server with tools registered", () => {
     const server = createMcpServer();
     expect(typeof server.connect).toBe("function");

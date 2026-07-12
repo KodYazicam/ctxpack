@@ -14,6 +14,7 @@ import {
   packContext,
   packContextStats,
   scanSecrets,
+  statsContext,
 } from "../src/mcp-tools.js";
 import { createMcpServer } from "../src/mcp.js";
 
@@ -161,6 +162,16 @@ describe("mcp tools", () => {
     expect(() => scanSecrets({ root: file })).toThrow(/not a directory/);
   });
 
+  it("summarizes a repository without rendering a pack", () => {
+    const root = fixture();
+    const stats = statsContext({ root, top: 1 });
+    expect(stats.root).toBe(root);
+    expect(stats.files).toBeGreaterThanOrEqual(2);
+    expect(stats.byExtension.length).toBeGreaterThan(0);
+    expect(stats.largest).toHaveLength(1);
+    expect(stats.secrets).toBeGreaterThan(0);
+  });
+
   it("diffs two snapshots", () => {
     const before = fixture();
     const after = mkdtempSync(join(tmpdir(), "ctxpack-mcp-after-"));
@@ -190,6 +201,7 @@ describe("mcp protocol", () => {
         "estimate_tokens",
         "scan_secrets",
         "diff_context",
+        "stats_context",
       ]);
 
       const estimated = await client.request("tools/call", {
@@ -208,6 +220,15 @@ describe("mcp protocol", () => {
       expect(scan.structuredContent?.count).toBe(1);
       expect(scan.content[0]?.text).not.toContain("hunter2hunter2");
       expect(scan.content[0]?.text).toContain("[REDACTED]");
+
+      const summarized = await client.request("tools/call", {
+        name: "stats_context",
+        arguments: { root: fixture(), top: 1 },
+      });
+      const summary = summarized.result as ToolCallResult;
+      expect(summary.isError).toBeFalsy();
+      expect(summary.structuredContent?.files).toBeGreaterThanOrEqual(2);
+      expect(JSON.parse(summary.content[0]?.text ?? "{}").byExtension.length).toBeGreaterThan(0);
     } finally {
       await client.close();
     }

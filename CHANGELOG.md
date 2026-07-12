@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- MCP `stats_context` tool: summarizes what a pack would contain (files,
+  bytes, estimated tokens, secret-like hits, per-extension breakdown, largest
+  files) without rendering it. It accepts the same `include`, `ignore`, and
+  `maxFileBytes` options as `pack_context`, plus `top`.
+
 ### Fixed
 
 - The walker is now traversal-faithful for directory-only rules: a negation

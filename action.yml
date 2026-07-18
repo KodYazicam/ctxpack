@@ -92,6 +92,13 @@ runs:
       run: |
         set -euo pipefail
 
+        # The summary is copied after the pack, so the same path would replace
+        # the context file with the stats JSON.
+        if [[ -n "$INPUT_SUMMARY" && "$INPUT_SUMMARY" == "$INPUT_OUT" ]]; then
+          echo "::error::summary and out must be different files (both are ${INPUT_OUT})" >&2
+          exit 1
+        fi
+
         args=("$INPUT_PATH" --max-tokens "$INPUT_MAX_TOKENS" --format "$INPUT_FORMAT" --out "$INPUT_OUT")
 
         bool_input() {

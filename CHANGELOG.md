@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Token estimation no longer stalls on a huge run of text without whitespace
+  (a minified bundle, a base64 blob, one long log line): tiktoken input is
+  encoded in bounded chunks, because its BPE is quadratic on a single 200 KB
+  line. The summed count stays within a token or two of the whole-text count.
 - A directory reachable both directly and through a symlink is always packed
   under its real path. Symlinked directories are walked after the real tree,
   so a nested link that the depth-first walk met first can no longer claim the

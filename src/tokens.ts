@@ -54,12 +54,43 @@ export function heuristicTokens(text: string): number {
   return Math.max(1, Math.round(estimate));
 }
 
+/**
+ * tiktoken's BPE is quadratic on one enormous run without whitespace (a
+ * minified bundle, a base64 blob, a log line): a single 200 KB line took
+ * minutes. Encoding bounded chunks keeps it fast. Chunks prefer a newline in
+ * their second half, so ordinary source is split where BPE rarely merges and
+ * the summed count stays within a token or two of the whole-text count.
+ */
+const ENCODE_CHUNK = 4096;
+
+export function splitForEncoding(text: string, size = ENCODE_CHUNK): string[] {
+  if (!Number.isInteger(size) || size <= 0) {
+    throw new Error("size must be a positive integer");
+  }
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + size, text.length);
+    if (end < text.length) {
+      const newline = text.lastIndexOf("\n", end - 1);
+      if (newline > start + size / 2) end = newline + 1;
+      // Never split a surrogate pair across two chunks.
+      if (end > start && (text.charCodeAt(end) & 0xfc00) === 0xdc00) end -= 1;
+    }
+    chunks.push(text.slice(start, end));
+    start = end;
+  }
+  return chunks;
+}
+
 export function estimateTokens(text: string): number {
   if (!text) return 0;
   const enc = tiktokenEncoder();
   if (enc) {
     try {
-      return enc.encode(text).length;
+      let total = 0;
+      for (const chunk of splitForEncoding(text)) total += enc.encode(chunk).length;
+      return total;
     } catch {
       return heuristicTokens(text);
     }

@@ -89,6 +89,10 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("xliteral.txt", rules, false)).toBe(false);
     expect(isIgnored("trailing ", rules, false)).toBe(true);
     expect(isIgnored("trailing", rules, false)).toBe(false);
+    // Unescaped trailing spaces are padding and are stripped.
+    const padded = rulesFrom("plain.txt   \n");
+    expect(isIgnored("plain.txt", padded, false)).toBe(true);
+    expect(isIgnored("plain.txt   ", padded, false)).toBe(false);
   });
 
   it("only treats ** as a globstar when it is a whole segment", () => {

@@ -266,6 +266,17 @@ describe("walker honours ignores from outside the packed root", () => {
     expect(ours).toEqual(gitIgnoredAwareFiles(link));
   });
 
+  it("falls back to the repository git dir when commondir is unreadable", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-commondir-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    writeFileSync(join(repoRoot, ".git", "info", "exclude"), "excluded.txt\n");
+    // A directory where the worktree pointer file would be: reading it fails,
+    // and the walker must use the repository's own git dir instead.
+    mkdirSync(join(repoRoot, ".git", "commondir"));
+    writeTree(repoRoot, ["excluded.txt", "keep.txt"]);
+    expect(walkFiles({ root: repoRoot }).map((file) => file.path).sort()).toEqual(["keep.txt"]);
+  });
+
   it("reads the shared info/exclude from a linked worktree", () => {
     const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-worktree-"));
     execFileSync("git", ["-C", repoRoot, "init", "-q"]);

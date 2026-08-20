@@ -6,6 +6,7 @@ import { changedFiles } from "./git.js";
 import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
 import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
 import { collectStats, formatStats } from "./stats.js";
+import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -22,6 +23,7 @@ Usage:
   ctxpack mcp
   ctxpack diff <before> <after> [options]
   ctxpack stats [dir] [options]
+  ctxpack secrets [dir] [options]
 
 MCP:
   ctxpack mcp starts a stdio Model Context Protocol server for AI agents.
@@ -36,6 +38,11 @@ Stats:
   ctxpack stats summarizes what a pack would contain: file count, bytes,
   estimated tokens, secret-like hits, a per-extension breakdown, and the
   largest files. --json prints the structured RepoStats object.
+
+Secrets:
+  ctxpack secrets lists secret-like strings with their path and line without
+  writing a pack. --json prints the structured result; --fail-on-secrets makes
+  it a CI gate.
 
 Options:
   -o, --out <file>         Write to file instead of stdout
@@ -183,6 +190,36 @@ Options:
 
 Exit codes: 0 on success; 1 for a missing root, an invalid --top, or a
 bad option.
+`.trim();
+}
+
+function secretsHelp(): string {
+  return `
+ctxpack secrets — find secret-like strings without packing
+
+Usage:
+  ctxpack secrets [dir] [options]
+
+Walks the tree with the same ignore rules as pack (and the config file), then
+prints one line per hit: path:line  kind  redacted-snippet. The snippet never
+echoes the matched value.
+
+Options:
+      --json               Print the structured result
+      --limit <n>          Maximum hits to return (default: 500, max: 5000)
+      --include <glob>     Only scan matching paths (repeatable; ! excludes)
+      --ignore <glob>      Extra ignore glob (repeatable)
+      --max-file-bytes <n> Truncate files larger than n bytes
+      --no-default-ignores Disable built-in ignores
+      --default-ignores    Re-enable built-in ignores (default)
+      --fail-on-secrets    Exit 1 when at least one hit is found
+      --config <file>      Load options from a JSON config
+                           (default: ctxpack.config.json in [dir])
+      --no-config          Ignore the config file
+  -h, --help               Show this help
+
+Exit codes: 0 on success (even with hits, unless --fail-on-secrets); 1 for a
+bad option, an unreadable root, or, with --fail-on-secrets, a hit.
 `.trim();
 }
 
@@ -611,12 +648,170 @@ function runStats(argv: string[]): number {
   }
 }
 
+function formatSecrets(result: ScanSecretsOutput): string {
+  const lines = [
+    `root      ${result.root ?? "<text>"}`,
+    `files     ${result.scannedFiles}`,
+    `secrets   ${result.count}`,
+    "",
+  ];
+  if (result.hits.length === 0) {
+    lines.push("no secret-like strings found");
+  } else {
+    for (const hit of result.hits) {
+      lines.push(`${hit.path}:${hit.line}  ${hit.kind}  ${hit.snippet}`);
+    }
+    if (result.truncated) {
+      lines.push("", "... more hit(s) not shown; raise --limit to see them");
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+function runSecrets(argv: string[]): number {
+  const rest = [...argv];
+  const include: string[] = [];
+  const ignore: string[] = [];
+  let json = false;
+  let failOnSecrets = false;
+  let limit: number | undefined;
+  let root = ".";
+  let rootSet = false;
+  let maxFileBytes: number | undefined;
+  let defaultIgnores: boolean | undefined;
+  let configPath: string | undefined;
+  let noConfig = false;
+
+  const take = (flag: string, inline: string | undefined): string => {
+    if (inline !== undefined) {
+      if (inline === "") throw new Error(`${flag} requires a value`);
+      return inline;
+    }
+    const next = rest.shift();
+    if (next === undefined || next === "" || next.startsWith("-")) {
+      throw new Error(`${flag} requires a value`);
+    }
+    return next;
+  };
+
+  try {
+    while (rest.length) {
+      let token = rest.shift() as string;
+      if (token === "--") {
+        for (const path of rest) {
+          if (rootSet) throw new Error(`unexpected argument: ${path}`);
+          root = path;
+          rootSet = true;
+        }
+        break;
+      }
+      let inline: string | undefined;
+      if (token.startsWith("--")) {
+        const eq = token.indexOf("=");
+        if (eq !== -1) {
+          inline = token.slice(eq + 1);
+          token = token.slice(0, eq);
+        }
+      }
+      let takesValue = false;
+      switch (token) {
+        case "-h":
+        case "--help":
+          console.log(secretsHelp());
+          return 0;
+        case "--json":
+          json = true;
+          break;
+        case "--limit":
+          takesValue = true;
+          limit = Number(take(token, inline));
+          break;
+        case "--include":
+          takesValue = true;
+          include.push(take(token, inline));
+          break;
+        case "--ignore":
+          takesValue = true;
+          ignore.push(take(token, inline));
+          break;
+        case "--max-file-bytes":
+          takesValue = true;
+          maxFileBytes = Number(take(token, inline));
+          break;
+        case "--no-default-ignores":
+          defaultIgnores = false;
+          break;
+        case "--default-ignores":
+          defaultIgnores = true;
+          break;
+        case "--fail-on-secrets":
+          failOnSecrets = true;
+          break;
+        case "--config":
+          takesValue = true;
+          configPath = take(token, inline);
+          break;
+        case "--no-config":
+          noConfig = true;
+          break;
+        default:
+          if (token.startsWith("-")) throw new Error(`Unknown option: ${token}`);
+          if (rootSet) throw new Error(`unexpected argument: ${token}`);
+          root = token;
+          rootSet = true;
+      }
+      if (inline !== undefined && !takesValue) {
+        throw new Error(`${token} does not take a value`);
+      }
+    }
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+
+  if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0 || limit > 5_000)) {
+    console.error("--limit must be an integer between 1 and 5000");
+    return 1;
+  }
+
+  const resolved = resolve(root);
+  let config: CtxpackConfig | undefined;
+  if (!noConfig) {
+    try {
+      const resolvedConfig = resolveConfigPath(resolved, configPath);
+      if (resolvedConfig) config = loadConfig(resolvedConfig);
+    } catch (error) {
+      console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+
+  try {
+    const result = scanSecrets({
+      root: resolved,
+      include: [...(config?.include ?? []), ...include],
+      ignore: [...(config?.ignore ?? []), ...ignore],
+      maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
+      defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
+      limit,
+    });
+    process.stdout.write(json ? `${JSON.stringify(result, null, 2)}\n` : formatSecrets(result));
+    return failOnSecrets && result.count > 0 ? 1 : 0;
+  } catch (error) {
+    console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
 export function run(argv: string[]): number {
   if (argv[0] === "diff") {
     return runDiff(argv.slice(1));
   }
   if (argv[0] === "stats") {
     return runStats(argv.slice(1));
+  }
+  if (argv[0] === "secrets") {
+    return runSecrets(argv.slice(1));
   }
   if (argv[0] === "mcp") {
     const rest = argv.slice(1);

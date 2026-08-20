@@ -221,10 +221,12 @@ ctxpack [dir] [options]
 ctxpack mcp
 ctxpack diff <before> <after> [options]
 ctxpack stats [dir] [--json] [--top <n>]
+ctxpack secrets [dir] [options]
 
   mcp                      Start the stdio MCP server (see above)
   diff <before> <after>    Compare two packs or directories (--json)
   stats [dir]              Summarize files, bytes, tokens, extensions, secrets
+  secrets [dir]            List secret-like strings (path, line, kind)
   [dir]                    Root to walk (default: .)
   -o, --out <file>         Write to file (default: stdout)
   -m, --max-tokens <n>     Token budget of the rendered output (default: 80000)
@@ -411,6 +413,17 @@ On by default. Patterns:
 - Generic quoted `password=` / `api_key=` assignments
 
 Use `--no-redact` only on a machine you trust. The CLI still prints a warning if matches were found. See [SECURITY.md](./SECURITY.md).
+
+To see where secret-like values are without writing a pack, run `ctxpack secrets [dir]` (the CLI counterpart of the MCP `scan_secrets` tool):
+
+```bash
+ctxpack secrets .
+ctxpack secrets ./src --include 'src/**' --ignore '*.test.ts'
+ctxpack secrets . --json > secrets.json
+ctxpack secrets . --fail-on-secrets   # exit 1 when anything is found
+```
+
+It walks with the same ignore rules as pack and prints `path:line  kind  snippet` with the matched value already redacted. `--limit <n>` caps the returned hits (default 500, max 5000), and `--fail-on-secrets` turns it into a pre-commit or CI gate. The exit code is `0` on success, even with hits, unless `--fail-on-secrets` is set; `1` means a bad option, an unreadable root, or a hit under that flag.
 
 For CI, `--fail-on-secrets` exits `1` when a secret-like string is in a kept file, **even after redaction**: redaction is a seatbelt, so a pipeline should stop and let a human rotate the credential or ignore the file rather than ship a context artifact that contains one. It also works with `--dry-run`, and the GitHub Action exposes it as `fail-on-secrets`. `--no-fail-on-secrets` overrides a config that enables it.
 

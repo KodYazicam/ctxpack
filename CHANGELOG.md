@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (finite, non-negative numbers) instead of trusting arbitrary values.
 - `scanSecrets()` rejects `text` and `root` together at the library boundary,
   not only in the MCP tool handler.
+- `splitForEncoding()` always advances: a chunk boundary inside a surrogate
+  pair with a chunk size of 1 returned an empty chunk forever and ran out of
+  memory. The pair now stays in one chunk, which may exceed the size by one
+  code unit when there is no room.
 
 ## [1.2.1] - 2026-12-16
 

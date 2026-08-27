@@ -164,6 +164,14 @@ export function createMcpServer(): McpServer {
           .optional()
           .describe("Extra gitignore-style globs to exclude."),
         maxFileBytes: maxFileBytesSchema,
+        since: z
+          .string()
+          .optional()
+          .describe("Only scan files changed since this git ref (e.g. origin/main, HEAD~3)."),
+        staged: z
+          .boolean()
+          .optional()
+          .describe("Only scan staged files; combine with since to compare the index to a ref."),
         limit: z
           .number()
           .int()

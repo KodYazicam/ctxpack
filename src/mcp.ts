@@ -81,6 +81,10 @@ export function createMcpServer(): McpServer {
           .optional()
           .describe("Extra gitignore-style globs to exclude."),
         maxFileBytes: maxFileBytesSchema,
+        defaultIgnores: z
+          .boolean()
+          .optional()
+          .describe("Apply the built-in noise ignores. Default: true."),
         since: z
           .string()
           .optional()
@@ -299,6 +303,10 @@ export function createMcpServer(): McpServer {
           .optional()
           .describe("Extra gitignore-style globs to exclude."),
         maxFileBytes: maxFileBytesSchema,
+        defaultIgnores: z
+          .boolean()
+          .optional()
+          .describe("Apply the built-in noise ignores. Default: true."),
         since: z
           .string()
           .optional()

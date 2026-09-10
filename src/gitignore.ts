@@ -326,9 +326,11 @@ function splitPatternSegments(line: string): Array<{ text: string; escapedBefore
 }
 
 function compileSegment(raw: string, minOne = false): IgnoreSegment {
-  // `**` is a globstar only when it is a whole path segment. Inside a
-  // segment (`a**b`) consecutive asterisks collapse to a regular `*`.
-  if (raw === "**") return minOne ? { ...GLOBSTAR, minOne: true } : GLOBSTAR;
+  // A whole segment of two or more asterisks is a globstar, `***` included:
+  // git's wildmatch treats any such run like `**`, even though its docs only
+  // call out `**`. Inside a segment (`a**b`) the asterisks collapse to a
+  // regular `*` that cannot cross `/`.
+  if (/^\*{2,}$/.test(raw)) return minOne ? { ...GLOBSTAR, minOne: true } : GLOBSTAR;
   const tokens = tokenize(raw);
   return { globstar: false, match: (part) => matchTokens(tokens, part) };
 }

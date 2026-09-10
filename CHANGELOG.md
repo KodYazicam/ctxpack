@@ -96,6 +96,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pair with a chunk size of 1 returned an empty chunk forever and ran out of
   memory. The pair now stays in one chunk, which may exceed the size by one
   code unit when there is no room.
+- An all-asterisk path segment such as `***` is a globstar, exactly like `**`
+  in git's wildmatch. It was compiled as a regular `*`, so a rule like
+  `x/***/y` did not match `x/a/b/y`. The seeded differential fuzz now includes
+  `***` patterns.
+- The markdown tree is fenced with a longer run of backticks than it contains,
+  and a packed path's control characters are escaped in the markdown heading
+  (`\n`, `\r`, `\t`) and in the XML `path` attribute (`&#10;`, `&#13;`,
+  `&#9;`). A file whose name contains a fence or a newline can no longer break
+  the pack's structure, and an XML parser can no longer normalize the path.
 
 ## [1.2.1] - 2026-12-16
 

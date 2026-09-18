@@ -443,6 +443,48 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("keep");
   });
 
+  it("reads extra ignore globs from --ignore-file", () => {
+    const root = fixture();
+    const file = join(root, "ctx.ignore");
+    const capture = (argv: string[]): { code: number; errors: string } => {
+      const errors: string[] = [];
+      const origErr = console.error;
+      console.error = (msg?: unknown) => {
+        errors.push(String(msg ?? ""));
+      };
+      let code: number;
+      try {
+        code = run(argv);
+      } finally {
+        console.error = origErr;
+      }
+      return { code, errors: errors.join("\n") };
+    };
+
+    writeFileSync(file, "# generated\nsrc/**\n");
+    const filtered = capture([root, "--ignore-file", file, "--dry-run", "--verbose"]);
+    expect(filtered.code).toBe(0);
+    expect(filtered.errors).not.toContain("keep    src/index.ts");
+    expect(filtered.errors).toContain("keep    README.md");
+
+    // --ignore keeps the last word, so its negation can bring a file back.
+    const negated = capture([
+      root,
+      "--ignore-file",
+      file,
+      "--ignore",
+      "!src/index.ts",
+      "--dry-run",
+      "--verbose",
+    ]);
+    expect(negated.code).toBe(0);
+    expect(negated.errors).toContain("keep    src/index.ts");
+
+    const missing = capture([root, "--ignore-file", join(root, "missing.ignore")]);
+    expect(missing.code).toBe(1);
+    expect(missing.errors).toContain("cannot read ignore file");
+  });
+
   it("lists dropped files with --verbose under a tight budget", () => {
     const root = fixture();
     const origErr = console.error;
@@ -511,6 +553,7 @@ describe("cli", () => {
         run([".", "--max-tokens"]),
         run([".", "--format"]),
         run([".", "--ignore"]),
+        run([".", "--ignore-file"]),
         run([".", "--include"]),
         run([".", "--summary"]),
         run([".", "--max-file-bytes"]),
@@ -518,7 +561,7 @@ describe("cli", () => {
     } finally {
       console.error = origErr;
     }
-    expect(codes).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(codes).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     expect(errors.join("\n")).toContain("requires a value");
   });
 

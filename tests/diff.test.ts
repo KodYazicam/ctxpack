@@ -289,6 +289,15 @@ describe("ctxpack diff command", () => {
     expect(ignored.before.files).toBe(2);
     expect(ignored.after.files).toBe(2);
 
+    // --ignore-file reaches both sides as well.
+    const ignoreFile = join(mkdtempSync(join(tmpdir(), "ctxpack-diff-ignore-")), "ctx.ignore");
+    writeFileSync(ignoreFile, "docs/**\n");
+    const fromFile = JSON.parse(
+      capture(["diff", before, after, "--ignore-file", ignoreFile, "--json"]).stdout,
+    );
+    expect(fromFile.before.files).toBe(2);
+    expect(fromFile.after.files).toBe(2);
+
     // A flag that needs a value or a bad cap is rejected.
     expect(capture(["diff", before, after, "--include"]).code).toBe(1);
     expect(capture(["diff", before, after, "--max-file-bytes", "0"]).code).toBe(1);

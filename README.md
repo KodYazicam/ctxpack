@@ -240,6 +240,7 @@ ctxpack secrets [dir] [options]
       --tree               Include the repository tree (default)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
+      --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --include <glob>     Only include matching paths (repeatable)
       --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
       --default-ignores    Re-enable built-in ignores (default)
@@ -292,7 +293,7 @@ Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 3. `.gitignore` files above the packed root, from the repository root down (packing `repo/packages/app` still honours `repo/.gitignore`).
 4. The root `.gitignore`.
 5. Every nested `.gitignore` (a `pkg/.gitignore` that lists `generated.ts` only applies under `pkg/`).
-6. `--ignore` globs last.
+6. `--ignore` globs last (patterns from `--ignore-file` and config `ignoreFiles` come just before them, so `--ignore` keeps the last word).
 
 Rules follow git's own semantics: a pattern without a slash (`*.log`) matches at any depth, a pattern with a slash (`docs/*.md`) is anchored to the `.gitignore` that contains it, and nested files only apply below their directory. Directory-only rules (`node_modules/`) skip the directory and everything inside it, but keep a *file* that happens to share the name. Negations (`!.env.example`) work. Ignored directories are pruned exactly like git: a negation cannot re-include a file below an excluded directory, but a directory a negation un-ignores is traversed normally. A whole segment of two or more asterisks (`**`, `***`) is a globstar (`a/**/b`, `**/x`); inside a segment (`a**b`) the asterisks are a regular `*` that does not cross `/`. Backslash escapes are honoured (`\!important.txt`, `\#notes.md`, `\*literal.txt`, and trailing `\ `), and `[...]` character classes match one character (POSIX classes such as `[[:digit:]]` included). Matching is done with a bounded dynamic program, not a backtracking regex, so a hostile `.gitignore` cannot stall a pack. `.git` itself is never packed, even when a negation would re-include it.
 
@@ -321,22 +322,25 @@ Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automa
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/KodYazicam/ctxpack/main/ctxpack.schema.json",
   "maxTokens": 40000,
   "format": "xml",
   "out": "context.xml",
   "tree": false,
   "include": ["src/**", "README.md"],
   "ignore": ["**/*.test.ts"],
+  "ignoreFiles": [".ctxignore"],
   "maxFileBytes": 100000
 }
 ```
 
-Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `maxFileBytes`, `splitTokens`.
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `ignoreFiles`, `maxFileBytes`, `splitTokens`. `$schema` is accepted too: it is not an option, only an editor hint.
 
 - CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
 - `out` and `summary` from the config are resolved relative to the config file, not the current directory.
+- `ignoreFiles` lists extra ignore files, resolved relative to the config file. Their lines follow the same rules as `.gitignore` (comments, blanks, negations, escapes) and are applied before `--ignore` globs, so `--ignore` keeps the last word. A file that cannot be read is an error, never a silent skip.
 - Use `--config <file>` for a different file, or `--no-config` to ignore it.
-- The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message.
+- The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message. Editors can validate it against [`ctxpack.schema.json`](./ctxpack.schema.json), which is also published with the package.
 
 ## Comparing snapshots
 
@@ -349,7 +353,7 @@ ctxpack diff -- ./before ./-after
 ctxpack diff ./before ./after --include 'src/**' --ignore '**/*.test.ts'
 ```
 
-Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The walker filters (`--include`, `--ignore`, `--max-file-bytes`, `--no-default-ignores`) apply to directory sides; a JSON pack already carries the filters it was written with. The same comparison is available to agents as the `diff_context` MCP tool, with the same inputs. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
+Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The walker filters (`--include`, `--ignore`, `--ignore-file`, `--max-file-bytes`, `--no-default-ignores`) apply to directory sides; a JSON pack already carries the filters it was written with. The same comparison is available to agents as the `diff_context` MCP tool, with the same inputs. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
 
 ## Repository stats
 
@@ -511,6 +515,9 @@ ctxpack . \
 
 # ignore generated clients
 ctxpack . --ignore generated/** --ignore "*.gen.ts" -o prompt.md
+
+# packing-only rules kept out of .gitignore
+ctxpack . --ignore-file .ctxignore -o prompt.md
 
 # CI artifact
 ctxpack . --max-tokens 24000 -o "$RUNNER_TEMP/context.md"

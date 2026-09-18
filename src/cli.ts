@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { pack, splitPack, type OutputFormat, type PackPart } from "./pack.js";
 import { changedFiles } from "./git.js";
@@ -56,6 +56,7 @@ Options:
       --tree               Include the repository tree (default)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
+      --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --include <glob>     Only include matching paths (repeatable; ! excludes)
       --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
       --default-ignores    Re-enable built-in ignores (default)
@@ -141,6 +142,7 @@ Options:
       --json               Print the structured result
       --include <glob>     Only compare matching paths (repeatable; ! excludes)
       --ignore <glob>      Extra ignore glob (repeatable)
+      --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
@@ -178,6 +180,7 @@ Options:
       --top <n>            Entries in the largest-file list (default: 10)
       --include <glob>     Only scan matching paths (repeatable; ! excludes)
       --ignore <glob>      Extra ignore glob (repeatable)
+      --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
@@ -210,6 +213,7 @@ Options:
       --limit <n>          Maximum hits to return (default: 500, max: 5000)
       --include <glob>     Only scan matching paths (repeatable; ! excludes)
       --ignore <glob>      Extra ignore glob (repeatable)
+      --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
@@ -236,6 +240,7 @@ interface Args {
   failOnSecrets?: boolean;
   tree?: boolean;
   ignore: string[];
+  ignoreFiles: string[];
   include: string[];
   defaultIgnores?: boolean;
   maxFileBytes?: number;
@@ -256,6 +261,7 @@ function parseArgs(argv: string[]): Args {
   const args: Args = {
     root: ".",
     ignore: [],
+    ignoreFiles: [],
     include: [],
     noConfig: false,
     changed: false,
@@ -356,6 +362,9 @@ function parseArgs(argv: string[]): Args {
       case "--ignore":
         args.ignore.push(value(token));
         break;
+      case "--ignore-file":
+        args.ignoreFiles.push(value(token));
+        break;
       case "--include":
         args.include.push(value(token));
         break;
@@ -407,6 +416,7 @@ function runDiff(argv: string[]): number {
   const paths: string[] = [];
   const include: string[] = [];
   const ignore: string[] = [];
+  const ignoreFiles: string[] = [];
   let json = false;
   let positionalOnly = false;
   let maxFileBytes: number | undefined;
@@ -461,6 +471,10 @@ function runDiff(argv: string[]): number {
           takesValue = true;
           ignore.push(take(token));
           break;
+        case "--ignore-file":
+          takesValue = true;
+          ignoreFiles.push(take(token));
+          break;
         case "--max-file-bytes":
           takesValue = true;
           maxFileBytes = Number(take(token));
@@ -483,7 +497,12 @@ function runDiff(argv: string[]): number {
     if (maxFileBytes !== undefined && (!Number.isInteger(maxFileBytes) || maxFileBytes <= 0)) {
       throw new Error("--max-file-bytes must be a positive integer");
     }
-    const options = { include, ignore, maxFileBytes, defaultIgnores };
+    const options = {
+      include,
+      ignore: [...readIgnoreFiles(ignoreFiles), ...ignore],
+      maxFileBytes,
+      defaultIgnores,
+    };
     const diff = diffSnapshots(
       readSnapshot(resolve(paths[0]), options),
       readSnapshot(resolve(paths[1]), options),
@@ -500,6 +519,7 @@ function runStats(argv: string[]): number {
   const rest = [...argv];
   const include: string[] = [];
   const ignore: string[] = [];
+  const ignoreFiles: string[] = [];
   let json = false;
   let top: number | undefined;
   let root = ".";
@@ -564,6 +584,10 @@ function runStats(argv: string[]): number {
           takesValue = true;
           ignore.push(take(token, inline));
           break;
+        case "--ignore-file":
+          takesValue = true;
+          ignoreFiles.push(take(token, inline));
+          break;
         case "--max-file-bytes":
           takesValue = true;
           maxFileBytes = Number(take(token, inline));
@@ -618,6 +642,17 @@ function runStats(argv: string[]): number {
       return 1;
     }
   }
+  let ignoreFilePatterns: string[];
+  try {
+    const configDir = resolvedConfig ? dirname(resolvedConfig) : resolved;
+    ignoreFilePatterns = readIgnoreFiles([
+      ...(config?.ignoreFiles ?? []).map((path) => resolve(configDir, path)),
+      ...ignoreFiles,
+    ]);
+  } catch (error) {
+    console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
 
   if (changed && since !== undefined) {
     console.error("--changed and --since are mutually exclusive");
@@ -643,7 +678,7 @@ function runStats(argv: string[]): number {
       root: resolved,
       top,
       include: [...(config?.include ?? []), ...include],
-      ignore: [...(config?.ignore ?? []), ...ignore],
+      ignore: [...ignoreFilePatterns, ...(config?.ignore ?? []), ...ignore],
       maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
       defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
       onlyPaths,
@@ -680,6 +715,7 @@ function runSecrets(argv: string[]): number {
   const rest = [...argv];
   const include: string[] = [];
   const ignore: string[] = [];
+  const ignoreFiles: string[] = [];
   let json = false;
   let failOnSecrets = false;
   let limit: number | undefined;
@@ -745,6 +781,10 @@ function runSecrets(argv: string[]): number {
           takesValue = true;
           ignore.push(take(token, inline));
           break;
+        case "--ignore-file":
+          takesValue = true;
+          ignoreFiles.push(take(token, inline));
+          break;
         case "--max-file-bytes":
           takesValue = true;
           maxFileBytes = Number(take(token, inline));
@@ -806,14 +846,26 @@ function runSecrets(argv: string[]): number {
 
   const resolved = resolve(root);
   let config: CtxpackConfig | undefined;
+  let resolvedConfig: string | undefined;
   if (!noConfig) {
     try {
-      const resolvedConfig = resolveConfigPath(resolved, configPath);
+      resolvedConfig = resolveConfigPath(resolved, configPath);
       if (resolvedConfig) config = loadConfig(resolvedConfig);
     } catch (error) {
       console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
+  }
+  let ignoreFilePatterns: string[];
+  try {
+    const configDir = resolvedConfig ? dirname(resolvedConfig) : resolved;
+    ignoreFilePatterns = readIgnoreFiles([
+      ...(config?.ignoreFiles ?? []).map((path) => resolve(configDir, path)),
+      ...ignoreFiles,
+    ]);
+  } catch (error) {
+    console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
   }
 
   const ref = changed ? "HEAD" : since;
@@ -821,7 +873,7 @@ function runSecrets(argv: string[]): number {
     const result = scanSecrets({
       root: resolved,
       include: [...(config?.include ?? []), ...include],
-      ignore: [...(config?.ignore ?? []), ...ignore],
+      ignore: [...ignoreFilePatterns, ...(config?.ignore ?? []), ...ignore],
       maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
       defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
       since: ref,
@@ -897,8 +949,18 @@ export function run(argv: string[]): number {
     args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
   const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
   const splitTokens = args.splitTokens ?? config?.splitTokens;
+  let ignoreFilePatterns: string[];
+  try {
+    ignoreFilePatterns = readIgnoreFiles([
+      ...(config?.ignoreFiles ?? []).map((path) => resolve(configDir, path)),
+      ...args.ignoreFiles,
+    ]);
+  } catch (error) {
+    console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
   const include = [...(config?.include ?? []), ...args.include].filter(Boolean);
-  const ignore = [...(config?.ignore ?? []), ...args.ignore].filter(Boolean);
+  const ignore = [...ignoreFilePatterns, ...(config?.ignore ?? []), ...args.ignore].filter(Boolean);
 
   if (!Number.isFinite(maxTokens) || maxTokens <= 0) {
     console.error("--max-tokens must be a positive number");
@@ -1101,6 +1163,29 @@ function writeOutput(path: string, text: string): boolean {
     console.error(`ctxpack: cannot write ${path}: ${message}`);
     return false;
   }
+}
+
+/**
+ * Lines from one or more ignore files, in order. They are compiled exactly
+ * like `--ignore` globs; callers place them before the CLI globs so `--ignore`
+ * keeps the last word. A missing file is an error: an ignore file that
+ * silently contributes nothing would quietly pack what it was meant to hide.
+ */
+function readIgnoreFiles(paths: string[]): string[] {
+  const patterns: string[] = [];
+  for (const path of paths) {
+    const abs = resolve(path);
+    let text: string;
+    try {
+      text = readFileSync(abs, "utf8");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`cannot read ignore file ${abs}: ${message}`);
+    }
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    patterns.push(...text.split(/\r?\n/));
+  }
+  return patterns;
 }
 
 /** `context.md` -> `context.3.md`; a file without an extension -> `context.3`. */

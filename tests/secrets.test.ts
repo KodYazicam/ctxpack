@@ -132,6 +132,15 @@ describe("ctxpack secrets command", () => {
     expect(JSON.parse(config).hits.map((hit: { path: string }) => hit.path)).toEqual(["docs/c.md"]);
   });
 
+  it("reads --ignore-file", () => {
+    const root = project({ "a.ts": SECRET, "b.ts": SECRET });
+    const file = join(mkdtempSync(join(tmpdir(), "ctxpack-secrets-ignore-")), "ctx.ignore");
+    writeFileSync(file, "b.ts\n");
+    const { code, stdout } = capture(["secrets", root, "--json", "--ignore-file", file]);
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout).hits.map((hit: { path: string }) => hit.path)).toEqual(["a.ts"]);
+  });
+
   it("filters the scan to git changes", () => {
     const root = gitProject({
       "a.ts": "export const a = 1;\n",

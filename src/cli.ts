@@ -7,6 +7,7 @@ import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
 import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
 import { collectStats, formatStats } from "./stats.js";
 import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
+import { formatSarif } from "./sarif.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -210,6 +211,7 @@ echoes the matched value.
 
 Options:
       --json               Print the structured result
+      --sarif              Print SARIF 2.1.0 for GitHub code scanning
       --limit <n>          Maximum hits to return (default: 500, max: 5000)
       --include <glob>     Only scan matching paths (repeatable; ! excludes)
       --ignore <glob>      Extra ignore glob (repeatable)
@@ -717,6 +719,7 @@ function runSecrets(argv: string[]): number {
   const ignore: string[] = [];
   const ignoreFiles: string[] = [];
   let json = false;
+  let sarif = false;
   let failOnSecrets = false;
   let limit: number | undefined;
   let root = ".";
@@ -768,6 +771,9 @@ function runSecrets(argv: string[]): number {
           return 0;
         case "--json":
           json = true;
+          break;
+        case "--sarif":
+          sarif = true;
           break;
         case "--limit":
           takesValue = true;
@@ -838,6 +844,10 @@ function runSecrets(argv: string[]): number {
     console.error("--changed and --staged are mutually exclusive");
     return 1;
   }
+  if (json && sarif) {
+    console.error("--json and --sarif are mutually exclusive");
+    return 1;
+  }
 
   if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0 || limit > 5_000)) {
     console.error("--limit must be an integer between 1 and 5000");
@@ -880,7 +890,12 @@ function runSecrets(argv: string[]): number {
       staged,
       limit,
     });
-    process.stdout.write(json ? `${JSON.stringify(result, null, 2)}\n` : formatSecrets(result));
+    const text = sarif
+      ? formatSarif(result, packageVersion())
+      : json
+        ? `${JSON.stringify(result, null, 2)}\n`
+        : formatSecrets(result);
+    process.stdout.write(text);
     return failOnSecrets && result.count > 0 ? 1 : 0;
   } catch (error) {
     console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);

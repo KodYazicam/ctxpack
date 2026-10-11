@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The CLI's own output is skipped even when it is reached through a
+  symlinked directory: `skipPaths` is compared both literally and at the real
+  path the walker reports, so `ctxpack . -o link/out.md` no longer packs the
+  previous `out.md` under its real name.
 - A malformed bracket expression in an ignore file now matches nothing,
   exactly like git's wildmatch, instead of being retried as a literal `[`:
   `[a`, `[!]`, and an unknown POSIX class such as `[[:nope:]]` no longer hide

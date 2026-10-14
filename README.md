@@ -151,9 +151,9 @@ The server exposes five local-only tools:
 
 | Tool | What it does |
 | --- | --- |
-| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, and `staged`. |
+| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, and `header`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
-| `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. Accepts `include`, `ignore`, `maxFileBytes`, `since`, `staged`, and `limit`. |
+| `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. Accepts `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, and `limit`. |
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. Accepts `before`, `after`, `include`, `ignore`, `maxFileBytes`, and `defaultIgnores` (the filters apply to directory sides). |
 | `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, and `staged`. |
 
@@ -210,6 +210,7 @@ The repository ships a composite action, so a workflow can build a context artif
 | `ignore-file` | empty | Comma- or newline-separated ignore files |
 | `max-file-bytes` | CLI default | Per-file truncation limit |
 | `split-tokens` | empty | Split the output into numbered parts of at most this many tokens |
+| `header` | empty | Text prepended to the pack, such as an instruction for the model |
 | `redact` / `tree` | `true` | Toggle redaction or the tree |
 | `fail-on-secrets` | `false` | Fail the step when a secret-like string is in the packed output |
 | `summary` | empty | Optional JSON summary path |
@@ -247,6 +248,7 @@ ctxpack secrets [dir] [options]
       --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --split-tokens <n>   Write out.1, out.2, … each at most n tokens (needs --out)
+      --header <text>      Prepend a header or instruction to the output
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
@@ -335,7 +337,7 @@ Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automa
 }
 ```
 
-Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `ignoreFiles`, `maxFileBytes`, `splitTokens`. `$schema` is accepted too: it is not an option, only an editor hint.
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `ignoreFiles`, `maxFileBytes`, `splitTokens`, `header`. `$schema` is accepted too: it is not an option, only an editor hint.
 
 - CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
 - `out` and `summary` from the config are resolved relative to the config file, not the current directory.
@@ -388,6 +390,8 @@ It walks with the same options as `pack` (`--include`, `--ignore`, `--max-file-b
 ## Token budget
 
 Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII source at roughly four characters per token and gives non-English text a higher per-character cost (CJK the highest), so Turkish, Cyrillic, Arabic, or Japanese files are not silently under-budgeted. If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses a real tiktoken encoder (gpt-4o's `o200k_base` when the bundled model table knows it, otherwise `cl100k_base`); the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
+
+`--header <text>` (config `header`, Action `header`, MCP `header`) prepends your own instruction or note to the pack: raw text before the generated intro in markdown, a `<header>` element in XML, and a `header` field in JSON. It counts against the same budget.
 
 Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops.
 

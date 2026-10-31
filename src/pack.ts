@@ -52,11 +52,13 @@ const PRIORITY_BOOST: Array<{ test: (p: string) => boolean; boost: number }> = [
   { test: (p) => /(^|\/)pyproject\.toml$/.test(p), boost: 7 },
   { test: (p) => /(^|\/)cargo\.toml$/.test(p), boost: 7 },
   { test: (p) => /(^|\/)go\.mod$/.test(p), boost: 7 },
-  { test: (p) => p.startsWith("src/") || p.startsWith("lib/"), boost: 5 },
+  // Every directory rule matches at any depth: a monorepo package's src/ is
+  // as much source as the root's, exactly like the README and manifest rules.
+  { test: (p) => /(^|\/)(?:src|lib)\//.test(p), boost: 5 },
   { test: (p) => /(^|\/)index\.[a-z]+$/.test(p), boost: 4 },
   { test: (p) => /\.(ts|tsx|js|jsx|py|go|rs|java)$/.test(p), boost: 3 },
-  { test: (p) => p.startsWith("tests/") || p.startsWith("test/"), boost: 1 },
-  { test: (p) => p.startsWith("docs/"), boost: 1 },
+  { test: (p) => /(^|\/)tests?\//.test(p), boost: 1 },
+  { test: (p) => /(^|\/)docs\//.test(p), boost: 1 },
 ];
 
 function score(file: FileEntry): number {

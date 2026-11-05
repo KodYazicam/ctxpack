@@ -7,17 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
+The GitHub Action gains the CLI's git-aware filters, and ranking now treats a
+monorepo package's directories the same at any depth.
+
 ### Added
 
 - The GitHub Action exposes `since`, `changed`, and `staged`, matching the
   CLI's git-aware filters, so a workflow can pack only the files a pull
   request touches (the checkout must contain the base ref).
+  ([#153](https://github.com/KodYazicam/ctxpack/pull/153), closes
+  [#152](https://github.com/KodYazicam/ctxpack/issues/152))
 
 ### Fixed
 
 - Ranking matches `src/`, `lib/`, `tests/`, and `docs/` at any depth: a
   monorepo package's source now outranks its tests exactly like the root's,
   instead of losing the boost below the packed root.
+  ([#155](https://github.com/KodYazicam/ctxpack/pull/155), closes
+  [#154](https://github.com/KodYazicam/ctxpack/issues/154))
+
+### Pull requests
+
+- [#153 - feat(action): pack only a pull request diff](https://github.com/KodYazicam/ctxpack/pull/153)
+- [#155 - fix(pack): rank nested src, tests, and docs like the root](https://github.com/KodYazicam/ctxpack/pull/155)
+
+**Full changelog:** [v1.3.0...v1.4.0](https://github.com/KodYazicam/ctxpack/compare/v1.3.0...v1.4.0)
 
 ## [1.3.0] - 2026-12-16
 

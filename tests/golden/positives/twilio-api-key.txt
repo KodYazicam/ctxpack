@@ -1,0 +1,3 @@
+SK{{hex:32}}
+===== expected =====
+[REDACTED]

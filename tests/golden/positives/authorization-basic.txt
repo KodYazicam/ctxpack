@@ -1,0 +1,3 @@
+Authorization: Basic {{dXNlcjpwYXNzd29yZA==}}
+===== expected =====
+Authorization: Basic [REDACTED]

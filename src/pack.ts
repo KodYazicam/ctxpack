@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { estimateTokens } from "./tokens.js";
 import { redactSecrets, findSecrets, type SecretHit } from "./secrets.js";
+import { filterSecretFiles } from "./secret-files.js";
 import { walkFiles, buildTree, type FileEntry } from "./walk.js";
 
 export type OutputFormat = "markdown" | "xml" | "json";
@@ -11,8 +12,10 @@ export interface PackOptions {
   format?: OutputFormat;
   extraIgnore?: string[];
   include?: string[];
-  /** Apply the built-in noise ignores. Defaults to true. */
+  /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;
+  /** CLI-only escape hatch for the secret-file denylist. */
+  allowSecretFiles?: boolean;
   redact?: boolean;
   tree?: boolean;
   maxFileBytes?: number;
@@ -85,15 +88,19 @@ export function pack(options: PackOptions): PackResult {
   const header = options.header ?? "";
   assertRoot(options.root);
 
-  const entries = walkFiles({
-    root: options.root,
-    extraIgnore: options.extraIgnore,
-    include: options.include,
-    defaultIgnores: options.defaultIgnores,
-    maxFileBytes: options.maxFileBytes,
-    skipPaths: options.skipPaths,
-    onlyPaths: options.onlyPaths,
-  });
+  const entries = filterSecretFiles(
+    walkFiles({
+      root: options.root,
+      extraIgnore: options.extraIgnore,
+      include: options.include,
+      defaultIgnores: options.defaultIgnores,
+      allowSecretFiles: options.allowSecretFiles,
+      maxFileBytes: options.maxFileBytes,
+      skipPaths: options.skipPaths,
+      onlyPaths: options.onlyPaths,
+    }),
+    options.allowSecretFiles,
+  );
 
   const secrets: Array<SecretHit & { path: string }> = [];
   const redactedByPath = new Map<string, number>();

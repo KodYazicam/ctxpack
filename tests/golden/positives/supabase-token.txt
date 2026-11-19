@@ -1,0 +1,3 @@
+sbp_{{hex:40}}
+===== expected =====
+[REDACTED]

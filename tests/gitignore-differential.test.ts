@@ -106,6 +106,11 @@ const CASES: Case[] = [
     patterns: ["a.txt\r", "b.txt\r\nc.txt\r "],
     files: ["a.txt", "b.txt", "b.txt\r", "c.txt", "c.txt\r", "keep.txt"],
   },
+  {
+    name: "non-ASCII names are matched as UTF-8 bytes",
+    patterns: ["?.txt", "[é].md", "é.md", "??/x"],
+    files: ["é.txt", "ab.txt", "é.md", "ü/x", "é/x", "日本語.md"],
+  },
 ];
 
 function gitIgnoredAwareFiles(root: string): string[] {
@@ -164,6 +169,7 @@ const FUZZ_PATTERNS = [
   "[a/b].txt", "[[:space:]]x.txt", "\\*star.txt", "a\\ b.txt", "!foo/important.tmp",
   "/foo/bar", "foo/**/x.ts", "!/src/keep.ts", "src/**/keep.ts", "**/deep/**",
   "\\[ab].txt", "sub/[a/b].txt", "**/a.txt", "!**/a.txt", "docs/**", "!docs/a.txt",
+  "?.txt", "??.txt", "[é]", "é.md", "é/**", "!é/", "日*", "[!é].md",
 ];
 
 const FUZZ_FILES = [
@@ -176,6 +182,7 @@ const FUZZ_FILES = [
   "root.txt", "sub/generated.ts", "sub/a.txt", "sub/b.txt", "trailing ",
   "!literal", "#hash", "ab.txt", "[a.txt", " x.txt", "*star.txt", "a b.txt",
   "[a/b].txt", "sub/[a/b].txt", "x/[a/b].txt", "[ab].txt", "sub/[ab].txt",
+  "é.txt", "ü/foo.ts", "日本語.md", "😀.txt", "é/keep.ts", "sub/é.ts",
 ];
 
 describe("walker matches git on seeded random combinations", () => {

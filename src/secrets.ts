@@ -58,7 +58,7 @@ const PATTERNS: SecretPattern[] = [
   { kind: "aws-secret-key", regex: /\b(?:aws)?[_-]?secret[_-]?access[_-]?key\b\s*[:=]\s*['"][A-Za-z0-9/+=]{40}['"]/gi },
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
   { kind: "github-fine-grained", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
-  { kind: "gitlab-token", regex: /\bglpat-[A-Za-z0-9_-]{20,}\b/g },
+  { kind: "gitlab-token", regex: /\bgl(?:pat|ptt|rt|oas|dt|soat|cbt|ft|imt)-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "openai-key", regex: /\bsk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "openai-key", regex: /\bsk-[A-Za-z0-9]{32,}\b/g },
   { kind: "anthropic-key", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
@@ -116,7 +116,7 @@ const PATTERNS: SecretPattern[] = [
   {
     kind: "env-secret",
     regex: new RegExp(
-      `(?<![A-Za-z0-9_])(${SENSITIVE_KEY_BODY})(\\s*=\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:["'\`;,\\]})]|#.*)?\\r?$)`,
+      `(?<![A-Za-z0-9_])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:["'\`;,\\]})]|#.*)?\\r?$)`,
       "gim",
     ),
     replace: (match, [key, separator, value]) =>

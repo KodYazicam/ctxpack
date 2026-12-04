@@ -28,7 +28,9 @@ export function isSecretFile(relPath: string): boolean {
   }
   if (lower === "credentials.json") return true;
   if (/\.(?:pem|key|p12|p8|pfx|ppk|jks|keystore)$/.test(lower)) return true;
-  if (/^id_(?:rsa|dsa|ecdsa|ed25519)/.test(lower)) return true;
+  // A public half (`id_rsa.pub`) is meant to be shared; the private file that
+  // ssh-keygen writes next to it has no suffix.
+  if (/^id_(?:rsa|dsa|ecdsa|ed25519)/.test(lower)) return !lower.endsWith(".pub");
   return false;
 }
 

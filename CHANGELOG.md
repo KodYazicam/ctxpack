@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--ignore` globs now take precedence over nested `.gitignore` files, as
+  documented, instead of being overridden by a nested negation.
 - A negated ignore rule (`!logs/`) no longer re-includes every file below the
   matched directory. Git only unignores the path the negation matches, so
   `*.log` still hides `logs/app.log`; `!logs/**` still re-includes the subtree.

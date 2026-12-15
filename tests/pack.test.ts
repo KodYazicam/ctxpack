@@ -288,6 +288,18 @@ describe("pack", () => {
     expect(result.output).toContain("helloworld");
     expect(result.output).not.toContain("\u0001");
   });
+
+  it("never packs paths passed as skipPaths", () => {
+    const root = fixture();
+    const out = join(root, "prompt.md");
+    writeFileSync(out, "# previous pack\n");
+    const result = pack({ root, skipPaths: [out], tree: false, maxTokens: 20_000 });
+    expect(result.files.map((file) => file.path)).not.toContain("prompt.md");
+    expect(result.output).not.toContain("# previous pack");
+    // A skip wins over an explicit include whitelist.
+    const included = walkFiles({ root, include: ["prompt.md"], skipPaths: [out] });
+    expect(included).toEqual([]);
+  });
 });
 
 describe("cli", () => {
@@ -353,6 +365,27 @@ describe("cli", () => {
     expect(typeof parsed.tokens).toBe("number");
     expect(parsed.kept.some((f: { path: string }) => f.path === "src/index.ts")).toBe(true);
     expect(parsed.kept.every((f: { path: string }) => typeof f.path === "string")).toBe(true);
+  });
+
+  it("does not pack its own output or summary on a re-run", () => {
+    const root = fixture();
+    const out = join(root, "prompt.md");
+    const summary = join(root, "summary.json");
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      expect(run([root, "-o", out, "--summary", summary])).toBe(0);
+      expect(run([root, "-o", out, "--summary", summary])).toBe(0);
+    } finally {
+      console.error = origErr;
+    }
+    const packed = readFileSync(out, "utf8");
+    expect(packed).not.toContain("## prompt.md");
+    expect(packed).not.toContain("## summary.json");
+    expect(packed).toContain("## src/index.ts");
+    const stats = JSON.parse(readFileSync(summary, "utf8"));
+    expect(stats.kept.some((f: { path: string }) => f.path === "prompt.md")).toBe(false);
+    expect(stats.kept.some((f: { path: string }) => f.path === "summary.json")).toBe(false);
   });
 
   it("rejects options without a value", () => {

@@ -21,15 +21,37 @@ function tiktokenEncoder(): { encode: (text: string) => { length: number } } | n
   return encoder;
 }
 
+const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/gu;
+const NON_ASCII = /[^\x00-\x7F]/gu;
+
+/**
+ * Deterministic cl100k approximation. ASCII source is roughly four characters
+ * per token, punctuation and indentation add a little, and non-ASCII text is
+ * weighted by character class: CJK scripts cost about one token per character
+ * while accented Latin, Cyrillic, Arabic, and similar scripts cost noticeably
+ * more than ASCII letters of the same length.
+ */
 export function heuristicTokens(text: string): number {
   if (!text) return 0;
-  const words = text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+  const ascii = text.match(/[A-Za-z0-9]/g)?.length ?? 0;
   const punctuation = text.match(/[^\p{L}\p{N}\s]/gu)?.length ?? 0;
   const whitespaceRuns = text.match(/\s+/g)?.length ?? 0;
-  const cjk = text.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)?.length ?? 0;
-  const base = words * 1.15 + punctuation * 0.4 + whitespaceRuns * 0.15 + cjk * 0.7;
-  const charFallback = text.length / 3.8;
-  return Math.max(1, Math.round(base * 0.65 + charFallback * 0.35));
+  const cjk = text.match(CJK)?.length ?? 0;
+  const nonAscii = text.match(NON_ASCII)?.length ?? 0;
+  const otherNonAscii = Math.max(0, nonAscii - cjk);
+  const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const longWordExtra = words.reduce(
+    (sum, word) => sum + Math.max(0, [...word].length - 8) * 0.3,
+    0,
+  );
+  const estimate =
+    ascii / 4 +
+    punctuation * 0.5 +
+    whitespaceRuns * 0.1 +
+    otherNonAscii * 0.6 +
+    cjk * 1.1 +
+    longWordExtra;
+  return Math.max(1, Math.round(estimate));
 }
 
 export function estimateTokens(text: string): number {

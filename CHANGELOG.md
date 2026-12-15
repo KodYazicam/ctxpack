@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A failed `--out` write no longer leaves a `--summary` file behind: the
+  summary is written only after the main output succeeds.
 - The walker now judges each path on its own segments after pruning an ignored directory, matching git's traversal. A negation below an un-ignored directory applies to its children (`cache` + `!cache/` keeps `cache/b.txt`), and a trailing `/**` no longer hides the directory from a deeper negation (`foo/**` + `!important.tmp` keeps `foo/important.tmp`). A new differential test compares the walker with `git ls-files` on real pattern combinations.
 - The walker visits directory entries in sorted order, with real entries before symlinks, so a directory reachable both directly and through a symlink is always packed once, under its real path, instead of an OS-dependent one.
 - The `--out` and `--summary` files are no longer packed into the output when

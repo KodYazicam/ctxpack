@@ -155,7 +155,15 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
   // `--ignore` comes after nested rules so it keeps the documented last word.
   const localRules = [...rules, ...nested, ...context.extraRules];
 
-  for (const entry of entries) {
+  // readdir order is filesystem-dependent. Sort for a stable pack, and visit
+  // real entries before symlinks so a directory reachable both ways is packed
+  // under its real path instead of whichever link the OS listed first.
+  const ordered = [...entries].sort(
+    (a, b) =>
+      Number(a.isSymbolicLink()) - Number(b.isSymbolicLink()) || a.name.localeCompare(b.name),
+  );
+
+  for (const entry of ordered) {
     const abs = join(dir, entry.name);
     // The CLI points this at its own --out / --summary file: a previous run's
     // output must not become part of the next pack.

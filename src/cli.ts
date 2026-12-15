@@ -52,6 +52,8 @@ Options:
   -h, --help               Show this help
   -v, --version            Show version
 
+Long options also accept --flag=value. Use -- before a path that starts with -.
+
 Examples:
   ctxpack . -o prompt.md
   ctxpack ./src --max-tokens 12000 --format xml
@@ -158,21 +160,48 @@ function parseArgs(argv: string[]): Args {
     verbose: false,
   };
   const rest = [...argv];
+  let rootSet = false;
+  let positionalOnly = false;
+  let inline: string | undefined;
+  const setRoot = (token: string): void => {
+    if (rootSet) throw new Error(`unexpected argument: ${token}`);
+    args.root = token;
+    rootSet = true;
+  };
   const value = (flag: string): string => {
+    if (inline !== undefined) {
+      const current = inline;
+      inline = undefined;
+      if (current === "") throw new Error(`${flag} requires a value`);
+      return current;
+    }
     const next = rest.shift();
     // A flag-like token is almost always a forgotten value, not a path. It
     // used to be consumed silently (`-o --dry-run` wrote a file named
-    // "--dry-run"). Prefix a real path with ./ if it starts with a dash.
+    // "--dry-run"). Use --flag=value or `--` for a real path starting with -.
     if (next === undefined || next === "" || next.startsWith("-")) {
       throw new Error(`${flag} requires a value`);
     }
     return next;
   };
-  if (rest[0] && !rest[0].startsWith("-")) {
-    args.root = rest.shift() as string;
-  }
   while (rest.length) {
-    const token = rest.shift() as string;
+    let token = rest.shift() as string;
+    inline = undefined;
+    if (positionalOnly) {
+      setRoot(token);
+      continue;
+    }
+    if (token === "--") {
+      positionalOnly = true;
+      continue;
+    }
+    if (token.startsWith("--")) {
+      const eq = token.indexOf("=");
+      if (eq !== -1) {
+        inline = token.slice(eq + 1);
+        token = token.slice(0, eq);
+      }
+    }
     switch (token) {
       case "-h":
       case "--help":
@@ -243,7 +272,10 @@ function parseArgs(argv: string[]): Args {
         if (token.startsWith("-")) {
           throw new Error(`Unknown option: ${token}`);
         }
-        args.root = token;
+        setRoot(token);
+    }
+    if (inline !== undefined) {
+      throw new Error(`${token} does not take a value`);
     }
   }
   return args;

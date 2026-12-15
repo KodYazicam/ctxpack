@@ -514,6 +514,30 @@ describe("cli", () => {
     expect(lines.split("keep    ").length - 1).toBe(1);
   });
 
+  it("does not warn about secrets in files dropped by the budget", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-dropped-secret-"));
+    writeFileSync(
+      join(root, "big.ts"),
+      `const k = "sk-abcdefghijklmnopqrstuvwxyz1234567890ab";\n${"export const x = 1;\n".repeat(500)}`,
+    );
+    const out = join(mkdtempSync(join(tmpdir(), "ctxpack-dropped-out-")), "out.md");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "--no-redact", "--max-tokens", "100", "--no-tree", "-o", out]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+    // The fixture really was dropped: nothing secret reached the output file.
+    expect(readFileSync(out, "utf8")).not.toContain("sk-abcdefghijklmnopqrstuvwxyz1234567890ab");
+    expect(errors.join("\n")).not.toContain("left in output");
+  });
+
   it("reports write errors instead of throwing", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-write-"));

@@ -68,6 +68,7 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_MAX_FILE_BYTES: "",
     INPUT_REDACT: "true",
     INPUT_TREE: "true",
+    INPUT_FAIL_ON_SECRETS: "false",
     INPUT_SUMMARY: "",
     INPUT_VERSION: "latest",
     ...overrides,
@@ -99,6 +100,7 @@ describe("composite action", () => {
     expect(run.args).toContain("--max-tokens");
     expect(run.args).not.toContain("--no-redact");
     expect(run.args).not.toContain("--no-tree");
+    expect(run.args).not.toContain("--fail-on-secrets");
     expect(run.outputs).toContain("tokens=12");
     expect(run.outputs).toContain("files=3");
   });
@@ -110,10 +112,17 @@ describe("composite action", () => {
     expect(run.args).toContain("--no-tree");
   });
 
+  it("passes --fail-on-secrets when asked", () => {
+    const run = runAction({ INPUT_FAIL_ON_SECRETS: "TRUE" });
+    expect(run.status).toBe(0);
+    expect(run.args).toContain("--fail-on-secrets");
+  });
+
   it("fails the step on an invalid boolean instead of continuing", () => {
     for (const [key, value] of [
       ["INPUT_REDACT", "yes"],
       ["INPUT_TREE", "1"],
+      ["INPUT_FAIL_ON_SECRETS", "maybe"],
     ] as const) {
       const run = runAction({ [key]: value });
       expect(run.status).not.toBe(0);

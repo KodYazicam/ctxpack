@@ -2,6 +2,7 @@ export { pack, type PackOptions, type PackResult, type PackedFile, type OutputFo
 export { estimateTokens, heuristicTokens } from "./tokens.js";
 export { findSecrets, redactSecrets } from "./secrets.js";
 export { walkFiles, buildTree } from "./walk.js";
+export { changedFiles, type ChangedFilesOptions } from "./git.js";
 export { run as runCli } from "./cli.js";
 export { invokedDirectly } from "./main.js";
 export { packageVersion } from "./version.js";

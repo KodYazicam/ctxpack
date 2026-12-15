@@ -2,6 +2,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pack, type OutputFormat } from "./pack.js";
+import { changedFiles } from "./git.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -30,6 +31,9 @@ Options:
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable; ! excludes)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --changed            Only pack files changed since HEAD
+      --since <ref>        Only pack files changed since a git ref
+      --staged             Only pack staged files (combine with --since)
       --dry-run            Print the keep/drop plan to stderr; write nothing
       --verbose            List every kept and dropped path on stderr
       --summary <file>     Write a JSON stats summary (files, tokens, redaction)
@@ -96,6 +100,9 @@ interface Args {
   ignore: string[];
   include: string[];
   maxFileBytes?: number;
+  since?: string;
+  changed: boolean;
+  staged: boolean;
   help: boolean;
   version: boolean;
   dryRun: boolean;
@@ -112,6 +119,8 @@ function parseArgs(argv: string[]): Args {
     tree: true,
     ignore: [],
     include: [],
+    changed: false,
+    staged: false,
     help: false,
     version: false,
     dryRun: false,
@@ -168,6 +177,15 @@ function parseArgs(argv: string[]): Args {
         break;
       case "--max-file-bytes":
         args.maxFileBytes = Number(value(token));
+        break;
+      case "--changed":
+        args.changed = true;
+        break;
+      case "--since":
+        args.since = value(token);
+        break;
+      case "--staged":
+        args.staged = true;
         break;
       case "--dry-run":
         args.dryRun = true;
@@ -228,15 +246,40 @@ export function run(argv: string[]): number {
     console.error("--max-file-bytes must be a positive integer");
     return 1;
   }
+  if (args.changed && args.since !== undefined) {
+    console.error("--changed and --since are mutually exclusive");
+    return 1;
+  }
+  if (args.changed && args.staged) {
+    console.error("--changed and --staged are mutually exclusive");
+    return 1;
+  }
+
+  const root = resolve(args.root);
+  const ref = args.changed ? "HEAD" : args.since;
+  let onlyPaths: string[] | undefined;
+  if (ref !== undefined || args.staged) {
+    try {
+      onlyPaths = changedFiles({ root, ref, staged: args.staged });
+    } catch (error) {
+      console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+    if (args.verbose) {
+      const scope = ref ? ` vs ${ref}` : "";
+      console.error(`changed ${onlyPaths.length} file(s)${scope}${args.staged ? " (staged)" : ""}`);
+    }
+  }
 
   let result: ReturnType<typeof pack>;
   try {
     result = pack({
-      root: resolve(args.root),
+      root,
       maxTokens: args.maxTokens,
       format: args.format,
       extraIgnore: args.ignore.filter(Boolean),
       include: args.include.filter(Boolean),
+      onlyPaths,
       maxFileBytes: args.maxFileBytes,
       redact: args.redact,
       tree: args.tree,
@@ -271,7 +314,7 @@ export function run(argv: string[]): number {
     const summaryPath = resolve(args.summary);
     const body = `${JSON.stringify(
       {
-        root: resolve(args.root),
+        root,
         files: result.files.length,
         dropped: result.dropped.length,
         tokens: result.tokens,

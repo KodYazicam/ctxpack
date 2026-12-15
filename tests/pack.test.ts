@@ -524,6 +524,42 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("secret-like string(s) left in output");
   });
 
+  it("fails on secrets only when --fail-on-secrets is set", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-fail-secrets-"));
+    const out = join(dir, "out.md");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[];
+    try {
+      codes = [
+        run([root, "-o", out]),
+        run([root, "-o", out, "--fail-on-secrets"]),
+        run([root, "-o", out, "--fail-on-secrets", "--no-fail-on-secrets"]),
+        run([root, "--dry-run", "--fail-on-secrets"]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([0, 1, 0, 1]);
+    expect(errors.join("\n")).toContain("--fail-on-secrets");
+
+    const clean = mkdtempSync(join(tmpdir(), "ctxpack-clean-"));
+    writeFileSync(join(clean, "README.md"), "# clean\n");
+    const origCleanErr = console.error;
+    console.error = () => {};
+    let cleanCode: number;
+    try {
+      cleanCode = run([clean, "-o", join(dir, "clean.md"), "--fail-on-secrets"]);
+    } finally {
+      console.error = origCleanErr;
+    }
+    expect(cleanCode).toBe(0);
+  });
+
   it("accepts the root after other flags and forwards include/ignore", () => {
     const root = fixture();
     const errors: string[] = [];

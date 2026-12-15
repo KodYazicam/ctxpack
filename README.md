@@ -205,6 +205,7 @@ The repository ships a composite action, so a workflow can build a context artif
 | `include` / `ignore` | empty | Comma- or newline-separated globs |
 | `max-file-bytes` | CLI default | Per-file truncation limit |
 | `redact` / `tree` | `true` | Toggle redaction or the tree |
+| `fail-on-secrets` | `false` | Fail the step when a secret-like string is in the packed output |
 | `summary` | empty | Optional JSON summary path |
 | `version` | `latest` | `@kodyazicam/ctxpack` version to run; pin it for reproducible workflows |
 
@@ -225,6 +226,8 @@ ctxpack diff <before> <after> [--json]
   -f, --format <fmt>       markdown | xml | json  (default: markdown)
       --redact             Redact secrets (default)
       --no-redact          Keep secret-like strings (not recommended)
+      --fail-on-secrets    Exit 1 when a secret-like string is in the output
+      --no-fail-on-secrets Do not fail on secrets (default)
       --tree               Include the repository tree (default)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
@@ -310,7 +313,7 @@ Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automa
 }
 ```
 
-Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `include`, `ignore`, `maxFileBytes`.
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `include`, `ignore`, `maxFileBytes`.
 
 - CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
 - `out` and `summary` from the config are resolved relative to the config file, not the current directory.
@@ -358,6 +361,8 @@ On by default. Patterns:
 - Generic quoted `password=` / `api_key=` assignments
 
 Use `--no-redact` only on a machine you trust. The CLI still prints a warning if matches were found. See [SECURITY.md](./SECURITY.md).
+
+For CI, `--fail-on-secrets` exits `1` when a secret-like string is in a kept file, **even after redaction**: redaction is a seatbelt, so a pipeline should stop and let a human rotate the credential or ignore the file rather than ship a context artifact that contains one. It also works with `--dry-run`, and the GitHub Action exposes it as `fail-on-secrets`. `--no-fail-on-secrets` overrides a config that enables it.
 
 ## Markdown fences
 

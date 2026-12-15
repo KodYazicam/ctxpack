@@ -35,6 +35,9 @@ Options:
   -f, --format <fmt>       markdown | xml | json  (default: markdown)
       --redact             Redact secrets (default)
       --no-redact          Do not redact secrets (not recommended)
+      --fail-on-secrets   Exit 1 when a secret-like string is in the output
+      --no-fail-on-secrets
+                           Do not fail on secrets (default)
       --tree               Include the repository tree (default)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
@@ -130,6 +133,7 @@ interface Args {
   maxTokens?: number;
   format?: OutputFormat;
   redact?: boolean;
+  failOnSecrets?: boolean;
   tree?: boolean;
   ignore: string[];
   include: string[];
@@ -228,6 +232,12 @@ function parseArgs(argv: string[]): Args {
         break;
       case "--redact":
         args.redact = true;
+        break;
+      case "--fail-on-secrets":
+        args.failOnSecrets = true;
+        break;
+      case "--no-fail-on-secrets":
+        args.failOnSecrets = false;
         break;
       case "--no-tree":
         args.tree = false;
@@ -360,6 +370,7 @@ export function run(argv: string[]): number {
   const format = args.format ?? config?.format ?? "markdown";
   const redact = args.redact ?? config?.redact ?? true;
   const tree = args.tree ?? config?.tree ?? true;
+  const failOnSecrets = args.failOnSecrets ?? config?.failOnSecrets ?? false;
   const out = args.out ?? (config?.out ? resolve(configDir, config.out) : undefined);
   const summaryFile =
     args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
@@ -437,9 +448,28 @@ export function run(argv: string[]): number {
     }
   }
 
+  // A secret in a file that the budget dropped is not in the output, so it
+  // must not show up in the "left in output" warning or fail the guard.
+  const keptPaths = new Set(result.files.map((file) => file.path));
+  const secretsInOutput = result.secrets.filter((hit) => keptPaths.has(hit.path));
+  const reportSecrets = (): boolean => {
+    if (secretsInOutput.length && redact) {
+      console.error(`# redacted ${result.redactedCount} secret-like string(s)`);
+    } else if (secretsInOutput.length) {
+      console.error(`# warning: ${secretsInOutput.length} secret-like string(s) left in output`);
+    }
+    if (failOnSecrets && secretsInOutput.length > 0) {
+      console.error(
+        `# error: ${secretsInOutput.length} secret-like string(s) in the output (--fail-on-secrets)`,
+      );
+      return true;
+    }
+    return false;
+  };
+
   if (args.dryRun) {
     console.error(`dry-run  ${summary}`);
-    return 0;
+    return reportSecrets() ? 1 : 0;
   }
 
   if (out) {
@@ -474,16 +504,7 @@ export function run(argv: string[]): number {
     console.error(`wrote ${summaryPath}`);
   }
 
-  // A secret in a file that the budget dropped is not in the output, so it
-  // must not show up in the "left in output" warning.
-  const keptPaths = new Set(result.files.map((file) => file.path));
-  const secretsInOutput = result.secrets.filter((hit) => keptPaths.has(hit.path));
-  if (secretsInOutput.length && redact) {
-    console.error(`# redacted ${result.redactedCount} secret-like string(s)`);
-  } else if (secretsInOutput.length) {
-    console.error(`# warning: ${secretsInOutput.length} secret-like string(s) left in output`);
-  }
-  return 0;
+  return reportSecrets() ? 1 : 0;
 }
 
 function writeOutput(path: string, text: string): boolean {

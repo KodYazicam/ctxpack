@@ -1,0 +1,74 @@
+import { execFileSync } from "node:child_process";
+
+export interface ChangedFilesOptions {
+  /** Directory to scope the diff to. It must live inside a git work tree. */
+  root: string;
+  /** Git revision to compare against. Defaults to `HEAD`. */
+  ref?: string;
+  /** Compare the index (staged changes) instead of the working tree. */
+  staged?: boolean;
+}
+
+/**
+ * Paths that git reports as changed, relative to `root` and using `/`
+ * separators. Untracked, non-ignored files are included for a working-tree
+ * comparison, because a brand-new file is usually the most relevant context.
+ *
+ * This shells out to the `git` binary on purpose: ctxpack has no required npm
+ * runtime dependency and does not want one just to read a diff.
+ */
+export function changedFiles(options: ChangedFilesOptions): string[] {
+  const ref = options.ref ?? "HEAD";
+  const git = (args: string[]): string => {
+    try {
+      return execFileSync("git", ["-C", options.root, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (error) {
+      throw gitError(error, options.root, ref);
+    }
+  };
+
+  const diff = ["diff", "--name-only", "--no-renames", "--relative"];
+  if (options.staged) diff.push("--cached");
+  diff.push(ref, "--", ".");
+  // Check the work tree first: without it, `git diff HEAD` reports the
+  // confusing "Could not access 'HEAD'" instead of "not a git repository".
+  git(["rev-parse", "--is-inside-work-tree"]);
+  const files = new Set(splitLines(git(diff)));
+  if (!options.staged) {
+    for (const file of splitLines(
+      git(["ls-files", "--others", "--exclude-standard", "--", "."]),
+    )) {
+      files.add(file);
+    }
+  }
+  return [...files].sort();
+}
+
+function splitLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function gitError(error: unknown, root: string, ref: string): Error {
+  const stderr =
+    typeof error === "object" && error !== null && "stderr" in error
+      ? String((error as { stderr?: unknown }).stderr ?? "")
+      : "";
+  const detail = stderr.trim() || (error instanceof Error ? error.message : String(error));
+  if (/not a git repository/i.test(detail)) {
+    return new Error(`not a git repository: ${root}`);
+  }
+  if (ref === "HEAD" && /Could not access 'HEAD'|ambiguous argument 'HEAD'|unknown revision/i.test(detail)) {
+    return new Error(`HEAD does not point at a commit yet: ${root}`);
+  }
+  if (/unknown revision|bad revision|ambiguous argument/i.test(detail)) {
+    return new Error(`unknown git revision: ${ref}`);
+  }
+  return new Error(`git failed in ${root}: ${detail}`);
+}

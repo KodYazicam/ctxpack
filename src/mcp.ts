@@ -79,6 +79,14 @@ export function createMcpServer(): McpServer {
           .optional()
           .describe("Extra gitignore-style globs to exclude."),
         maxFileBytes: maxFileBytesSchema,
+        since: z
+          .string()
+          .optional()
+          .describe("Only pack files changed since this git ref (e.g. origin/main, HEAD~3)."),
+        staged: z
+          .boolean()
+          .optional()
+          .describe("Only pack staged files; combine with since to compare the index to a ref."),
       }),
       outputSchema: z.object({
         root: z.string(),

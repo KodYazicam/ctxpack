@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { findSecrets, type SecretHit } from "./secrets.js";
 import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
+import { changedFiles } from "./git.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
 
@@ -13,6 +14,10 @@ export interface PackContextInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
+  /** Only pack files changed since this git ref. */
+  since?: string;
+  /** Compare the index instead of the working tree. */
+  staged?: boolean;
 }
 
 export interface PackContextOutput {
@@ -58,6 +63,10 @@ const DEFAULT_MAX_SECRETS = 500;
 export function packContext(input: PackContextInput = {}): PackContextOutput {
   const root = resolve(input.root ?? process.cwd());
   const format = input.format ?? "markdown";
+  const onlyPaths =
+    input.since !== undefined || input.staged
+      ? changedFiles({ root, ref: input.since, staged: input.staged })
+      : undefined;
   const result = pack({
     root,
     maxTokens: input.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -66,6 +75,7 @@ export function packContext(input: PackContextInput = {}): PackContextOutput {
     tree: input.tree ?? true,
     extraIgnore: input.ignore?.filter(Boolean),
     include: input.include?.filter(Boolean),
+    onlyPaths,
     maxFileBytes: input.maxFileBytes,
   });
   return { root, format, result };

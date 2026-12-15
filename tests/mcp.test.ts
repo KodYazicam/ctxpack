@@ -66,4 +66,12 @@ describe("mcp tools", () => {
     expect(typeof server.connect).toBe("function");
     expect(typeof server.close).toBe("function");
   });
+
+  it("fails a secret scan on a missing or non-directory root", () => {
+    const missing = join(mkdtempSync(join(tmpdir(), "ctxpack-mcp-missing-")), "nope");
+    expect(() => scanSecrets({ root: missing })).toThrow(/root does not exist/);
+    const file = join(mkdtempSync(join(tmpdir(), "ctxpack-mcp-file-")), "a.txt");
+    writeFileSync(file, "x");
+    expect(() => scanSecrets({ root: file })).toThrow(/not a directory/);
+  });
 });

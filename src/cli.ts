@@ -120,7 +120,12 @@ function parseArgs(argv: string[]): Args {
   const rest = [...argv];
   const value = (flag: string): string => {
     const next = rest.shift();
-    if (next === undefined || next === "") throw new Error(`${flag} requires a value`);
+    // A flag-like token is almost always a forgotten value, not a path. It
+    // used to be consumed silently (`-o --dry-run` wrote a file named
+    // "--dry-run"). Prefix a real path with ./ if it starts with a dash.
+    if (next === undefined || next === "" || next.startsWith("-")) {
+      throw new Error(`${flag} requires a value`);
+    }
     return next;
   };
   if (rest[0] && !rest[0].startsWith("-")) {

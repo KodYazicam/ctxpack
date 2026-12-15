@@ -590,6 +590,65 @@ describe("cli", () => {
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain("cannot write");
   });
+
+  it("accepts --flag=value and -- before a dash path", () => {
+    const root = fixture();
+    const out = join(mkdtempSync(join(tmpdir(), "ctxpack-inline-")), "inline.md");
+    const origErr = console.error;
+    console.error = () => {};
+    let codes: number[];
+    try {
+      codes = [
+        run([root, "--max-tokens=20000", `--out=${out}`]),
+        run([root, "--dry-run", "--include=src/**"]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([0, 0]);
+    expect(readFileSync(out, "utf8")).toContain("src/index.ts");
+
+    const dash = mkdtempSync(join(tmpdir(), "ctxpack-dash-"));
+    mkdirSync(join(dash, "-dash"));
+    writeFileSync(join(dash, "-dash", "a.txt"), "x\n");
+    const cwd = process.cwd();
+    console.error = () => {};
+    let code: number;
+    try {
+      process.chdir(dash);
+      code = run(["--dry-run", "--", "-dash"]);
+    } finally {
+      process.chdir(cwd);
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+  });
+
+  it("rejects empty inline values, values on booleans, and a second path", () => {
+    const root = fixture();
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[];
+    try {
+      codes = [
+        run([root, "--out="]),
+        run([root, "--dry-run=true"]),
+        run([root, "--bogus=1"]),
+        run([root, root]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([1, 1, 1, 1]);
+    const message = errors.join("\n");
+    expect(message).toContain("--out requires a value");
+    expect(message).toContain("--dry-run does not take a value");
+    expect(message).toContain("Unknown option: --bogus");
+    expect(message).toContain("unexpected argument");
+  });
 });
 
 describe("buildTree", () => {

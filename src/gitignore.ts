@@ -1,11 +1,16 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
+export interface IgnoreSegment {
+  globstar: boolean;
+  match: (part: string) => boolean;
+}
+
 export interface IgnoreRule {
   negated: boolean;
   directoryOnly: boolean;
   pattern: string;
-  regex: RegExp;
+  segments: IgnoreSegment[];
 }
 
 const DEFAULT_IGNORES = [
@@ -39,11 +44,19 @@ const DEFAULT_IGNORES = [
   "!.env.template",
 ];
 
+/**
+ * A pattern longer than this is ignored. Matching itself is linear, so this is
+ * only a sanity bound on memory and per-file work, not a backtracking defence.
+ */
+const MAX_PATTERN_LENGTH = 4096;
+
+const GLOBSTAR: IgnoreSegment = { globstar: true, match: () => false };
+
 export function loadIgnoreRules(root: string, extra: string[] = []): IgnoreRule[] {
   const lines: string[] = [...DEFAULT_IGNORES];
   const gitignore = join(root, ".gitignore");
   if (existsSync(gitignore)) {
-    lines.push(...readFileSync(gitignore, "utf8").split(/\r?\n/));
+    lines.push(...readLines(gitignore));
   }
   lines.push(...extra);
   return compileLines(lines, "");
@@ -53,90 +66,319 @@ export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
   const file = join(absDir, ".gitignore");
   if (!existsSync(file)) return [];
   const prefix = relDir === "." || relDir === "" ? "" : relDir.replace(/\\/g, "/");
-  return compileLines(readFileSync(file, "utf8").split(/\r?\n/), prefix);
+  return compileLines(readLines(file), prefix);
+}
+
+function readLines(file: string): string[] {
+  const text = readFileSync(file, "utf8");
+  const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  return withoutBom.split(/\r?\n/);
 }
 
 function compileLines(lines: string[], base: string): IgnoreRule[] {
-  return lines
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"))
-    .map((line) => compileRule(line, base));
-}
-
-function compileRule(raw: string, base: string): IgnoreRule {
-  let pattern = raw;
-  const negated = pattern.startsWith("!");
-  if (negated) pattern = pattern.slice(1);
-  const directoryOnly = pattern.endsWith("/");
-  if (directoryOnly) pattern = pattern.slice(0, -1);
-  const leadingSlash = pattern.startsWith("/");
-  if (leadingSlash) pattern = pattern.slice(1);
-  // Git anchors a pattern that contains a separator anywhere but at the end
-  // (a trailing slash is only the directory marker). Patterns without one
-  // match at any depth.
-  const anchoredToRoot = leadingSlash || pattern.includes("/");
-  if (base) {
-    const prefix = base.endsWith("/") ? base : `${base}/`;
-    pattern = anchoredToRoot ? `${prefix}${pattern}` : `${prefix}**/${pattern}`;
+  const rules: IgnoreRule[] = [];
+  for (const line of lines) {
+    const rule = compileRule(line, base);
+    if (rule) rules.push(rule);
   }
-  const regex = globToRegExp(pattern, Boolean(base) || anchoredToRoot);
-  return { negated, directoryOnly, pattern: raw, regex };
+  return rules;
 }
 
 /**
  * Compile a single gitignore-style glob (used by `--include`). Negation,
- * directory markers, and anchoring follow the same rules as `.gitignore`.
+ * directory markers, anchoring, escapes, and character classes follow the
+ * same rules as `.gitignore`.
  */
-export function compileGlob(raw: string): RegExp {
-  return compileRule(raw, "").regex;
+export function compileGlob(raw: string): (path: string) => boolean {
+  const rule = compileRule(raw, "");
+  if (!rule) return () => false;
+  return (path: string) => matchesRule(rule, path, true);
 }
 
-const GLOBSTAR_SLASH = "\u0000gss\u0000";
-const GLOBSTAR = "\u0000gs\u0000";
-const STAR = "\u0000s\u0000";
-const QUESTION = "\u0000q\u0000";
+function compileRule(rawLine: string, base: string): IgnoreRule | null {
+  let line = stripTrailingSpaces(rawLine);
+  if (line === "" || line.length > MAX_PATTERN_LENGTH) return null;
+  // Only a leading # starts a comment; \# is a literal hash.
+  if (line.startsWith("#")) return null;
 
-function globToRegExp(pattern: string, anchored: boolean): RegExp {
-  if (pattern.length > 1024 || pattern.includes("\u0000")) {
-    return /(?!)/;
+  let negated = false;
+  if (line.startsWith("!")) {
+    negated = true;
+    line = line.slice(1);
+    if (line === "") return null;
   }
-  const tokenized = pattern
-    .replaceAll("**/", GLOBSTAR_SLASH)
-    .replaceAll("**", GLOBSTAR)
-    .replaceAll("*", STAR)
-    .replaceAll("?", QUESTION);
-  const escaped = tokenized.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-  const source = escaped
-    .replaceAll(GLOBSTAR_SLASH, "(?:.*/)?")
-    .replaceAll(GLOBSTAR, ".*")
-    .replaceAll(STAR, "[^/]*")
-    .replaceAll(QUESTION, "[^/]");
-  const prefix = anchored ? "^" : "(?:^|.*/)";
-  return new RegExp(`${prefix}${source}(?:/.*)?$`);
+
+  let directoryOnly = false;
+  if (endsWithUnescapedSlash(line)) {
+    directoryOnly = true;
+    line = line.slice(0, -1);
+    if (line === "") return null;
+  }
+
+  let anchored = false;
+  if (line.startsWith("/")) {
+    anchored = true;
+    line = line.slice(1);
+    if (line === "") return null;
+  }
+
+  // Split on unescaped slashes. A backslash escapes the next character so
+  // \! / \# / \* stay literal, while \/ behaves like a separator (a path
+  // component can never contain a slash).
+  const rawSegments: string[] = [];
+  let current = "";
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === "\\" && i + 1 < line.length) {
+      if (line[i + 1] === "/") {
+        rawSegments.push(current);
+        current = "";
+        anchored = true;
+      } else {
+        current += ch + line[i + 1];
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === "/") {
+      rawSegments.push(current);
+      current = "";
+      anchored = true;
+      continue;
+    }
+    current += ch;
+  }
+  rawSegments.push(current);
+
+  const baseSegments = base
+    ? base
+        .split("/")
+        .filter(Boolean)
+        .map(literalSegment)
+    : [];
+  const compiled = rawSegments.map(compileSegment);
+  // An unanchored pattern behaves as if it were prefixed with `**/`: it may
+  // match at any depth below the .gitignore that declared it.
+  const segments = anchored
+    ? [...baseSegments, ...compiled]
+    : [...baseSegments, GLOBSTAR, ...compiled];
+
+  return { negated, directoryOnly, pattern: rawLine, segments };
+}
+
+function literalSegment(part: string): IgnoreSegment {
+  return { globstar: false, match: (candidate) => candidate === part };
+}
+
+function compileSegment(raw: string): IgnoreSegment {
+  // `**` is a globstar only when it is a whole path segment. Inside a
+  // segment (`a**b`) consecutive asterisks collapse to a regular `*`.
+  if (raw === "**") return GLOBSTAR;
+  const tokens = tokenize(raw);
+  return { globstar: false, match: (part) => matchTokens(tokens, part) };
+}
+
+/**
+ * Trailing spaces are ignored unless escaped with a backslash, matching git.
+ */
+function stripTrailingSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && line[end - 1] === " ") {
+    let backslashes = 0;
+    for (let i = end - 2; i >= 0 && line[i] === "\\"; i -= 1) backslashes += 1;
+    if (backslashes % 2 === 1) break;
+    end -= 1;
+  }
+  return line.slice(0, end);
+}
+
+function endsWithUnescapedSlash(line: string): boolean {
+  if (!line.endsWith("/")) return false;
+  let backslashes = 0;
+  for (let i = line.length - 2; i >= 0 && line[i] === "\\"; i -= 1) backslashes += 1;
+  return backslashes % 2 === 0;
+}
+
+type GlobToken =
+  | { kind: "literal"; char: string }
+  | { kind: "star" }
+  | { kind: "question" }
+  | { kind: "class"; negated: boolean; ranges: Array<[number, number]> };
+
+function tokenize(pattern: string): GlobToken[] {
+  const tokens: GlobToken[] = [];
+  for (let i = 0; i < pattern.length; ) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      tokens.push({ kind: "literal", char: i + 1 < pattern.length ? pattern[i + 1] : "\\" });
+      i += i + 1 < pattern.length ? 2 : 1;
+      continue;
+    }
+    if (ch === "*") {
+      while (pattern[i] === "*") i += 1;
+      tokens.push({ kind: "star" });
+      continue;
+    }
+    if (ch === "?") {
+      tokens.push({ kind: "question" });
+      i += 1;
+      continue;
+    }
+    if (ch === "[") {
+      const parsed = parseClass(pattern, i);
+      if (parsed) {
+        tokens.push(parsed.token);
+        i = parsed.next;
+        continue;
+      }
+    }
+    tokens.push({ kind: "literal", char: ch });
+    i += 1;
+  }
+  return tokens;
+}
+
+function parseClass(
+  pattern: string,
+  start: number,
+): { token: GlobToken & { kind: "class" }; next: number } | null {
+  let i = start + 1;
+  let negated = false;
+  if (pattern[i] === "!" || pattern[i] === "^") {
+    negated = true;
+    i += 1;
+  }
+  const ranges: Array<[number, number]> = [];
+  let first = true;
+  while (i < pattern.length) {
+    if (pattern[i] === "]" && !first) {
+      return {
+        token: { kind: "class", negated, ranges },
+        next: i + 1,
+      };
+    }
+    let ch = pattern[i];
+    i += 1;
+    if (ch === "\\" && i < pattern.length) {
+      ch = pattern[i];
+      i += 1;
+    }
+    first = false;
+    const code = ch.charCodeAt(0);
+    if (i < pattern.length && pattern[i] === "-" && i + 1 < pattern.length && pattern[i + 1] !== "]") {
+      let end = pattern[i + 1];
+      i += 2;
+      if (end === "\\" && i < pattern.length) {
+        end = pattern[i];
+        i += 1;
+      }
+      const endCode = end.charCodeAt(0);
+      ranges.push(code <= endCode ? [code, endCode] : [endCode, code]);
+    } else {
+      ranges.push([code, code]);
+    }
+  }
+  return null;
+}
+
+/**
+ * Wildcard match for a single path component. Dynamic programming over
+ * (token, character) keeps it polynomial and free of backtracking blow-ups.
+ */
+function matchTokens(tokens: GlobToken[], part: string): boolean {
+  let previous = new Array<boolean>(part.length + 1).fill(false);
+  previous[0] = true;
+  for (const token of tokens) {
+    const next = new Array<boolean>(part.length + 1).fill(false);
+    if (token.kind === "star") {
+      next[0] = previous[0];
+      for (let j = 1; j <= part.length; j += 1) {
+        next[j] = previous[j] || next[j - 1];
+      }
+    } else {
+      for (let j = 0; j < part.length; j += 1) {
+        if (!previous[j]) continue;
+        const code = part.charCodeAt(j);
+        const matches =
+          token.kind === "question"
+            ? true
+            : token.kind === "literal"
+              ? part[j] === token.char
+              : classMatches(token, code);
+        if (matches) next[j + 1] = true;
+      }
+    }
+    previous = next;
+    if (!previous.includes(true)) return false;
+  }
+  return previous[part.length];
+}
+
+function classMatches(
+  token: { negated: boolean; ranges: Array<[number, number]> },
+  code: number,
+): boolean {
+  const inside = token.ranges.some(([low, high]) => code >= low && code <= high);
+  return token.negated ? !inside : inside;
+}
+
+/**
+ * Match a rule against a path. A rule may match an ancestor prefix of the
+ * path (its descendants are ignored too), so the remainder is allowed. A
+ * directory-only rule must match a directory, not the final file name.
+ */
+function matchesRule(rule: IgnoreRule, relPath: string, isDir: boolean): boolean {
+  const parts = relPath.split("/").filter(Boolean);
+  const lastIsGlobstar =
+    rule.segments.length > 0 && rule.segments[rule.segments.length - 1].globstar;
+  // A trailing /** is special: git matches a directory with it but not a file
+  // that merely shares the directory's name.
+  const count = lastIsGlobstar ? rule.segments.length - 1 : rule.segments.length;
+  let reachable = new Array<boolean>(parts.length + 1).fill(false);
+  reachable[0] = true;
+
+  for (let index = 0; index < count; index += 1) {
+    const segment = rule.segments[index];
+    const next = new Array<boolean>(parts.length + 1).fill(false);
+    if (segment.globstar) {
+      let any = false;
+      for (let k = 0; k <= parts.length; k += 1) {
+        if (reachable[k]) any = true;
+        next[k] = any;
+      }
+    } else {
+      for (let k = 0; k < parts.length; k += 1) {
+        if (reachable[k] && segment.match(parts[k])) next[k + 1] = true;
+      }
+    }
+    reachable = next;
+    if (!reachable.includes(true)) return false;
+  }
+
+  if (lastIsGlobstar) {
+    for (let k = 0; k <= parts.length; k += 1) {
+      if (!reachable[k]) continue;
+      if (k < parts.length) return true;
+      if (isDir) return true;
+    }
+    return false;
+  }
+
+  for (let k = 0; k <= parts.length; k += 1) {
+    if (!reachable[k]) continue;
+    if (rule.directoryOnly && k === parts.length && !isDir) continue;
+    return true;
+  }
+  return false;
 }
 
 export function isIgnored(relPath: string, rules: IgnoreRule[], isDir: boolean): boolean {
   const normalized = relPath.split(sep).join("/");
   let ignored = false;
   for (const rule of rules) {
-    if (ruleMatches(rule, normalized, isDir)) ignored = !rule.negated;
+    if (matchesRule(rule, normalized, isDir)) ignored = !rule.negated;
   }
   return ignored;
-}
-
-/**
- * A rule written as `name/` only applies to directories. A file that merely
- * shares the name must be kept, while files *inside* such a directory still
- * match through their ancestor components.
- */
-function ruleMatches(rule: IgnoreRule, relPath: string, isDir: boolean): boolean {
-  if (!rule.directoryOnly) return rule.regex.test(relPath);
-  const parts = relPath.split("/").filter(Boolean);
-  const directoryParts = isDir ? parts : parts.slice(0, -1);
-  for (let i = 1; i <= directoryParts.length; i += 1) {
-    if (rule.regex.test(`${directoryParts.slice(0, i).join("/")}/`)) return true;
-  }
-  return false;
 }
 
 export function toRelative(root: string, abs: string): string {

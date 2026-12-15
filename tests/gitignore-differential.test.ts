@@ -66,6 +66,21 @@ const CASES: Case[] = [
     patterns: ["!**"],
     files: ["a.txt"],
   },
+  {
+    name: "a slash inside a bracket expression is a class member, not a separator",
+    patterns: ["[a/b].txt"],
+    files: ["a.txt", "b.txt", "[a/b].txt", "sub/a.txt"],
+  },
+  {
+    name: "an escaped slash is a separator and its globstar needs a component",
+    patterns: ["**\\/x"],
+    files: ["x/y", "a/x", "a/b/x"],
+  },
+  {
+    name: "a trailing /**/ only prunes directories below the prefix",
+    patterns: ["a/**/"],
+    files: ["a/x.txt", "a/b/y.txt", "a/b/c.txt", "top.txt"],
+  },
 ];
 
 function gitIgnoredAwareFiles(root: string): string[] {
@@ -94,4 +109,92 @@ describe("walker matches git's ignored-file decisions", () => {
       expect(ours).toEqual(gitIgnoredAwareFiles(root));
     });
   }
+});
+
+// Random pattern/tree combinations, generated from a fixed seed so a failure
+// is reproducible. The pools cover the syntax families git's wildmatch
+// supports: globstars, negations, directory-only rules, classes, and escapes.
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FUZZ_PATTERNS = [
+  "foo", "foo/", "foo/**", "!foo", "!foo/", "!foo/**",
+  "*.log", "!keep.log", "!logs/", "logs/", "logs/**", "!logs/**",
+  "cache", "!cache/", "cache/**", "!cache/b.txt",
+  "a/**/b", "**/x", "**", "!**/keep", "**/keep",
+  "docs/*.md", "/root.txt", "root.txt", "!root.txt",
+  "src", "src/", "src/**", "!src/keep.ts", "!src/",
+  "file?.txt", "[ab].txt", "[!a].txt", "[[:digit:]].txt", "[[:alpha:]].md",
+  "\\!literal", "\\#hash", "trailing\\ ", "a**b", "gen/**/x.ts", "!gen/keep/**",
+  "deep/**", "!deep/x/", "x/", "x/**", "!x/y.txt",
+  "*.tmp", "!important.tmp", "!*.md", "sub/", "!sub/generated.ts",
+  "[a/b].txt", "[[:space:]]x.txt", "\\*star.txt", "a\\ b.txt", "!foo/important.tmp",
+  "/foo/bar", "foo/**/x.ts", "!/src/keep.ts", "src/**/keep.ts", "**/deep/**",
+  "\\[ab].txt", "sub/[a/b].txt", "**/a.txt", "!**/a.txt", "docs/**", "!docs/a.txt",
+];
+
+const FUZZ_FILES = [
+  "foo", "foo/bar", "foo/important.tmp", "foo/other.tmp", "foo/deep/x.ts", "foo/a.txt",
+  "cache/b.txt", "cache/deep/x.ts", "logs/app.log", "logs/keep.log", "logs/notes.md",
+  "a/x/b.txt", "a/b/c.txt", "docs/a.md", "docs/deep/b.md", "docs/a.txt",
+  "src/main.ts", "src/keep.ts", "x.txt", "x/y.txt", "1.txt", "a.txt", "b.txt",
+  "file1.txt", "filea.txt", "keep.md", "top.txt", "important.tmp",
+  "gen/x.ts", "gen/keep/y.ts", "deep/x/z.ts", "deep/z.ts", "deep/a.txt",
+  "root.txt", "sub/generated.ts", "sub/a.txt", "sub/b.txt", "trailing ",
+  "!literal", "#hash", "ab.txt", "[a.txt", " x.txt", "*star.txt", "a b.txt",
+  "[a/b].txt", "sub/[a/b].txt", "x/[a/b].txt", "[ab].txt", "sub/[ab].txt",
+];
+
+describe("walker matches git on seeded random combinations", () => {
+  it("agrees for every seed", () => {
+    const mismatches: string[] = [];
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const rand = mulberry32(seed);
+      const pick = <T,>(items: T[]): T => items[Math.floor(rand() * items.length)];
+      const patterns: string[] = [];
+      for (let i = 0, n = 1 + Math.floor(rand() * 5); i < n; i += 1) patterns.push(pick(FUZZ_PATTERNS));
+      const raw = new Set<string>();
+      for (let i = 0, n = 3 + Math.floor(rand() * 12); i < n; i += 1) raw.add(pick(FUZZ_FILES));
+      // A path cannot be both a file and a directory: drop ancestors.
+      const files = new Set(
+        [...raw].filter((path) => ![...raw].some((other) => other.startsWith(`${path}/`))),
+      );
+
+      const root = mkdtempSync(join(tmpdir(), "ctxpack-vs-git-fuzz-"));
+      execFileSync("git", ["-C", root, "init", "-q"]);
+      writeFileSync(join(root, ".gitignore"), patterns.join("\n") + "\n");
+      let nestedDir: string | undefined;
+      if (rand() < 0.5) {
+        nestedDir = pick(["foo", "src", "deep", "sub", "docs"]);
+        const nestedPatterns: string[] = [];
+        for (let i = 0, n = 1 + Math.floor(rand() * 2); i < n; i += 1) nestedPatterns.push(pick(FUZZ_PATTERNS));
+        mkdirSync(join(root, nestedDir), { recursive: true });
+        writeFileSync(join(root, nestedDir, ".gitignore"), nestedPatterns.join("\n") + "\n");
+      }
+      for (const file of files) {
+        if (nestedDir && (nestedDir === file || nestedDir.startsWith(`${file}/`))) files.delete(file);
+      }
+      for (const file of files) {
+        const abs = join(root, file);
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, "x\n");
+      }
+      const ours = walkFiles({ root }).map((file) => file.path).sort();
+      const theirs = gitIgnoredAwareFiles(root);
+      if (JSON.stringify(ours) !== JSON.stringify(theirs)) {
+        mismatches.push(
+          `seed=${seed} patterns=${JSON.stringify(patterns)}\n  ours=${JSON.stringify(ours)}\n  git =${JSON.stringify(theirs)}`,
+        );
+      }
+    }
+    expect(mismatches).toEqual([]);
+  }, 60_000);
 });

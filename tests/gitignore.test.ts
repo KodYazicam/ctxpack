@@ -104,8 +104,10 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
 
   it("does not hide a file that shares a trailing /** directory name", () => {
     const rules = rulesFrom("abc/**\n");
+    // `abc/**` matches everything inside abc, not abc itself (git check-ignore
+    // keeps the directory), so a negation below abc can still apply.
     expect(isIgnored("abc", rules, false)).toBe(false);
-    expect(isIgnored("abc", rules, true)).toBe(true);
+    expect(isIgnored("abc", rules, true)).toBe(false);
     expect(isIgnored("abc/x.ts", rules, false)).toBe(true);
   });
 
@@ -201,12 +203,44 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isExcluded("foo", fooOnly, true)).toBe(false);
     expect(isExcluded("foo/sub", fooOnly, true)).toBe(true);
     expect(isExcluded("foo/a.txt", fooOnly, false)).toBe(false);
-    expect(isExcluded("foo/sub/a.txt", fooOnly, false)).toBe(false);
+    // The globstar consumed the directory `sub`, so everything below it is
+    // covered, exactly like `git ls-files`.
+    expect(isExcluded("foo/sub/a.txt", fooOnly, false)).toBe(true);
     // The one-shot query keeps git check-ignore's prefix answer.
     expect(isIgnored("foo/sub/a.txt", fooOnly, false)).toBe(true);
 
     const anyDir = rulesFrom("**/\n");
     expect(isExcluded("a.txt", anyDir, false)).toBe(false);
     expect(isExcluded("dir", anyDir, true)).toBe(true);
+  });
+
+  it("keeps a slash inside a bracket expression in one segment", () => {
+    // git's wildmatch lets `[a/b]` match `a` or `b`, so the pattern is anchored
+    // but still matches a.txt / b.txt at the root.
+    const rules = rulesFrom("[a/b].txt\n");
+    expect(isIgnored("a.txt", rules, false)).toBe(true);
+    expect(isIgnored("b.txt", rules, false)).toBe(true);
+    expect(isIgnored("sub/a.txt", rules, false)).toBe(false);
+    expect(isIgnored("[a/b].txt", rules, false)).toBe(false);
+  });
+
+  it("treats an escaped slash as a separator, and a following globstar as non-empty", () => {
+    // git's wildmatch special-cases `**\/` as a globstar boundary, but the
+    // separator still has to match, so zero components never qualify.
+    const rules = rulesFrom("**\\/x\n");
+    expect(isIgnored("x", rules, false)).toBe(false);
+    expect(isIgnored("a/x", rules, false)).toBe(true);
+    expect(isIgnored("a/b/x", rules, false)).toBe(true);
+  });
+
+  it("applies a trailing /**/ only to directories below the prefix", () => {
+    const rules = rulesFrom("a/**/\n");
+    // git ignores a/b (a directory) but not a itself or files directly in a.
+    expect(isExcluded("a", rules, true)).toBe(false);
+    expect(isExcluded("a/b.txt", rules, false)).toBe(false);
+    expect(isExcluded("a/b", rules, true)).toBe(true);
+    expect(isExcluded("a/b/c.txt", rules, false)).toBe(true);
+    expect(isIgnored("a/b.txt", rules, false)).toBe(false);
+    expect(isIgnored("a/b/x.txt", rules, false)).toBe(true);
   });
 });

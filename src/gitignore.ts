@@ -69,6 +69,20 @@ export function compileIgnorePatterns(patterns: string[]): IgnoreRule[] {
   return compileLines(patterns, "");
 }
 
+/**
+ * Whitelist counterpart of [isIgnored]: nothing is included by default, the
+ * last matching rule decides, and a negated rule excludes the path again.
+ * This is what `--include` uses, so `src/**` + `!src/vendor/**` works.
+ */
+export function isIncluded(relPath: string, rules: IgnoreRule[]): boolean {
+  const normalized = relPath.split(sep).join("/");
+  let included = false;
+  for (const rule of rules) {
+    if (matchesRule(rule, normalized, false)) included = !rule.negated;
+  }
+  return included;
+}
+
 export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
   const file = join(absDir, ".gitignore");
   if (!existsSync(file)) return [];
@@ -97,17 +111,6 @@ function compileLines(lines: string[], base: string): IgnoreRule[] {
     if (rule) rules.push(rule);
   }
   return rules;
-}
-
-/**
- * Compile a single gitignore-style glob (used by `--include`). Negation,
- * directory markers, anchoring, escapes, and character classes follow the
- * same rules as `.gitignore`.
- */
-export function compileGlob(raw: string): (path: string) => boolean {
-  const rule = compileRule(raw, "");
-  if (!rule) return () => false;
-  return (path: string) => matchesRule(rule, path, true);
 }
 
 function compileRule(rawLine: string, base: string): IgnoreRule | null {

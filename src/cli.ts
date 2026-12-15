@@ -442,6 +442,19 @@ export function run(argv: string[]): number {
     return 0;
   }
 
+  if (out) {
+    const outPath = resolve(out);
+    if (!writeOutput(outPath, result.output)) return 1;
+    console.error(`wrote ${outPath}  ${summary}`);
+  } else {
+    process.stdout.write(result.output);
+    if (process.stdout.isTTY) {
+      console.error(`\n# ${summary}`);
+    }
+  }
+
+  // After the main output: a failed pack must not leave a summary that makes
+  // the run look half-successful.
   if (summaryFile) {
     const summaryPath = resolve(summaryFile);
     const body = `${JSON.stringify(
@@ -459,17 +472,6 @@ export function run(argv: string[]): number {
     )}\n`;
     if (!writeOutput(summaryPath, body)) return 1;
     console.error(`wrote ${summaryPath}`);
-  }
-
-  if (out) {
-    const outPath = resolve(out);
-    if (!writeOutput(outPath, result.output)) return 1;
-    console.error(`wrote ${outPath}  ${summary}`);
-  } else {
-    process.stdout.write(result.output);
-    if (process.stdout.isTTY) {
-      console.error(`\n# ${summary}`);
-    }
   }
 
   // A secret in a file that the budget dropped is not in the output, so it

@@ -119,7 +119,13 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     extraRules,
     skipPaths: new Set((options.skipPaths ?? []).map((path) => resolve(path))),
     onlyPaths: options.onlyPaths
-      ? new Set(options.onlyPaths.map((path) => path.replace(/\\/g, "/").replace(/^\.\//, "")))
+      ? new Set(
+          options.onlyPaths.map((path) =>
+            // Normalize the platform separator only: a backslash is a separator
+            // on Windows but an ordinary filename character on POSIX.
+            path.split(sep).join("/").replace(/^\.\//, ""),
+          ),
+        )
       : undefined,
     files: [],
     seen: new Set(),

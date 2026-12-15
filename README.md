@@ -53,6 +53,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [Gitignore, nested rules, and symlinks](#gitignore-nested-rules-and-symlinks)
 - [Packing only what changed](#packing-only-what-changed)
 - [Configuration file](#configuration-file)
+- [Comparing snapshots](#comparing-snapshots)
 - [Token budget](#token-budget)
 - [Secret redaction](#secret-redaction)
 - [Markdown fences](#markdown-fences)
@@ -214,8 +215,10 @@ Outputs: `tokens`, `files`, and `summary`.
 ```text
 ctxpack [dir] [options]
 ctxpack mcp
+ctxpack diff <before> <after> [--json]
 
   mcp                      Start the stdio MCP server (see above)
+  diff <before> <after>    Compare two packs or directories (--json)
   [dir]                    Root to walk (default: .)
   -o, --out <file>         Write to file (default: stdout)
   -m, --max-tokens <n>     Token budget of the rendered output (default: 80000)
@@ -314,6 +317,17 @@ Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `incl
 - Use `--config <file>` for a different file, or `--no-config` to ignore it.
 - The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message.
 
+## Comparing snapshots
+
+`ctxpack diff <before> <after>` compares two context snapshots and reports which files were added, removed, or changed, plus the token delta:
+
+```bash
+ctxpack diff ./before ./after
+ctxpack diff old-pack.json new-pack.json --json
+```
+
+Each side is a directory (packed in memory with the default options) or a JSON pack written by `ctxpack --format json`. A file counts as changed when its packed content differs; token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
+
 ## Token budget
 
 Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII source at roughly four characters per token and gives non-English text a higher per-character cost (CJK the highest), so Turkish, Cyrillic, Arabic, or Japanese files are not silently under-budgeted. If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
@@ -390,6 +404,9 @@ result.redactedCount;
 | `findSecrets(text)` / `redactSecrets(text)` | Secret scan |
 | `walkFiles(options)` | Gitignore-aware walker |
 | `changedFiles(options)` | Paths changed since a git ref (for `onlyPaths`) |
+| `readSnapshot(path)` | Directory or JSON pack → snapshot |
+| `diffSnapshots(before, after)` | Classify added, removed, changed, and unchanged files |
+| `formatDiff(diff)` | Human-readable diff report |
 | `runCli(argv)` | Same as the binary |
 | `packageVersion()` | Version from package.json |
 | `createMcpServer()` | Build the MCP server without starting a transport (`@kodyazicam/ctxpack/mcp`) |

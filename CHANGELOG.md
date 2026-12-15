@@ -7,9 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Secret patterns for GitLab personal access tokens (`glpat-`), Hugging Face
+  tokens (`hf_`), and SendGrid keys (`SG.`).
+
+### Fixed
+
+- Symlinked files and directories are only followed when their real path stays
+  inside the requested root. A link can no longer pull files from outside the
+  tree into the pack.
+- Secret snippets are redacted before they are shortened, so a long line can no
+  longer echo the matched secret. The generic assignment rule no longer
+  re-counts a value that another pattern already redacted.
+- Directory-only ignore rules (`dist/`) no longer hide a *file* with the same
+  name, and nested `.gitignore` rules no longer leak outside their directory.
+
 ### Changed
 
 - Documented a monorepo include/exclude example and covered it with a test.
+- `--include` now shares `.gitignore` glob semantics with `--ignore` (`*.ts`
+  matches at any depth, a pattern containing `/` is anchored, `?` works).
+- File truncation no longer splits a multi-byte UTF-8 character.
 
 ### Security
 

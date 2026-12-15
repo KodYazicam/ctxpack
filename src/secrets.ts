@@ -6,7 +6,17 @@ export interface SecretHit {
 
 const REDACTED = "[REDACTED]";
 
+/**
+ * A PEM private key is only a secret as a whole block: redacting the
+ * `BEGIN` header alone leaves the key material in the output. The
+ * backreference keeps BEGIN and END paired; without an END (a truncated
+ * file) the block is redacted to the end of the text, which is safe.
+ */
+const PEM_PRIVATE_KEY =
+  /-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:-----END \1-----|$)/g;
+
 const PATTERNS: Array<{ kind: string; regex: RegExp }> = [
+  { kind: "private-key", regex: PEM_PRIVATE_KEY },
   { kind: "aws-access-key", regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { kind: "aws-secret-key", regex: /\b(?:aws)?[_-]?secret[_-]?access[_-]?key\b\s*[:=]\s*['"][A-Za-z0-9/+=]{40}['"]/gi },
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
@@ -24,7 +34,6 @@ const PATTERNS: Array<{ kind: string; regex: RegExp }> = [
   { kind: "google-api-key", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "telegram-bot-token", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g },
   { kind: "npm-token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
-  { kind: "private-key", regex: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g },
   {
     kind: "generic-secret",
     regex:

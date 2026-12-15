@@ -112,6 +112,36 @@ describe("secrets", () => {
     expect(hit.snippet).toContain("[REDACTED]");
   });
 
+  it("redacts a PEM private key as a whole block, not just the header", () => {
+    const pem = [
+      "before",
+      "-----BEGIN RSA PRIVATE KEY-----",
+      "MIIEpAIBAAKCAQEAsecretbody",
+      "qwertyuiop",
+      "-----END RSA PRIVATE KEY-----",
+      "after",
+    ].join("\n");
+    const result = redactSecrets(pem);
+    expect(result.count).toBe(1);
+    expect(result.text).not.toContain("secretbody");
+    expect(result.text).not.toContain("BEGIN RSA PRIVATE KEY");
+    expect(result.text).not.toContain("END RSA PRIVATE KEY");
+    expect(result.text).toContain("before");
+    expect(result.text).toContain("after");
+    const hit = findSecrets(pem)[0];
+    expect(hit.kind).toBe("private-key");
+    expect(hit.snippet).not.toContain("secretbody");
+  });
+
+  it("redacts OPENSSH and PGP private keys, and an unterminated block", () => {
+    const openssh = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----";
+    expect(redactSecrets(openssh).text).toBe("[REDACTED]");
+    const pgp = "-----BEGIN PGP PRIVATE KEY BLOCK-----\ndata\n-----END PGP PRIVATE KEY BLOCK-----";
+    expect(redactSecrets(pgp).text).toBe("[REDACTED]");
+    // A truncated key has no END marker: redact everything that follows.
+    expect(redactSecrets("-----BEGIN EC PRIVATE KEY-----\nAAAA").text).toBe("[REDACTED]");
+  });
+
   it("counts a redaction once even when the generic rule also matches", () => {
     const result = redactSecrets('const token = "ghp_aaaaaaaaaaaaaaaaaaaaaaaa";');
     expect(result.count).toBe(1);

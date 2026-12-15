@@ -279,11 +279,15 @@ Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 ## Gitignore, nested rules, and symlinks
 
 1. Built-in defaults (table above).
-2. The root `.gitignore`.
-3. Every nested `.gitignore` (a `pkg/.gitignore` that lists `generated.ts` only applies under `pkg/`).
-4. `--ignore` globs last.
+2. `.git/info/exclude` from the enclosing repository.
+3. `.gitignore` files above the packed root, from the repository root down (packing `repo/packages/app` still honours `repo/.gitignore`).
+4. The root `.gitignore`.
+5. Every nested `.gitignore` (a `pkg/.gitignore` that lists `generated.ts` only applies under `pkg/`).
+6. `--ignore` globs last.
 
 Rules follow git's own semantics: a pattern without a slash (`*.log`) matches at any depth, a pattern with a slash (`docs/*.md`) is anchored to the `.gitignore` that contains it, and nested files only apply below their directory. Directory-only rules (`node_modules/`) skip the directory and everything inside it, but keep a *file* that happens to share the name. Negations (`!.env.example`) work. Ignored directories are pruned exactly like git: a negation cannot re-include a file below an excluded directory, but a directory a negation un-ignores is traversed normally. A `**` is a globstar only as a whole path segment (`a/**/b`, `**/x`); inside a segment (`a**b`) it is a regular `*` that does not cross `/`. Backslash escapes are honoured (`\!important.txt`, `\#notes.md`, `\*literal.txt`, and trailing `\ `), and `[...]` character classes match one character (POSIX classes such as `[[:digit:]]` included). Matching is done with a bounded dynamic program, not a backtracking regex, so a hostile `.gitignore` cannot stall a pack. `.git` itself is never packed, even when a negation would re-include it.
+
+Git also applies ignores from outside the packed directory, and ctxpack works the same way: `.git/info/exclude` and every `.gitignore` between the repository root and the packed root are loaded with their real path prefix (a linked worktree reads the shared `info/exclude` through `commondir`). Packing a directory that an ancestor ignores packs nothing, exactly like `git ls-files` from there. Global `core.excludesFile` is deliberately not read: output must not depend on the machine's home directory.
 
 Symlinks are followed only when their real path stays inside the requested root; loops, dangling links, and links that escape the root are skipped, so a malicious or accidental link farm cannot hang or widen the walker. A directory reachable both directly and through a link is packed once, under its real path.
 

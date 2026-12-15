@@ -6,3 +6,13 @@ export { changedFiles, type ChangedFilesOptions } from "./git.js";
 export { run as runCli } from "./cli.js";
 export { invokedDirectly } from "./main.js";
 export { packageVersion } from "./version.js";
+export {
+  diffSnapshots,
+  formatDiff,
+  readSnapshot,
+  type FileChange,
+  type FileStatus,
+  type Snapshot,
+  type SnapshotDiff,
+  type SnapshotFile,
+} from "./diff.js";

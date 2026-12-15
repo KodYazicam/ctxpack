@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ctxpack diff <before> <after> [--json]` compares two directories or JSON
+  packs and reports added, removed, and changed files plus the token delta.
+  Library: `readSnapshot()`, `diffSnapshots()`, and `formatDiff()`.
 - POSIX character classes inside bracket expressions (`[[:digit:]]`,
   `[![:space:]]`, `[[:alpha:]_]`) in `.gitignore`, `--ignore`, and `--include`
   globs, matching git's wildmatch.

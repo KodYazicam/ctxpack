@@ -240,6 +240,11 @@ export function run(argv: string[]): number {
       maxFileBytes: args.maxFileBytes,
       redact: args.redact,
       tree: args.tree,
+      // Never pack the file we are about to write. Without this a second
+      // `ctxpack . -o prompt.md` would include the first prompt.md in itself.
+      skipPaths: [args.out, args.summary]
+        .filter((path): path is string => Boolean(path))
+        .map((path) => resolve(path)),
     });
   } catch (error) {
     console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);

@@ -232,6 +232,8 @@ ctxpack mcp
 
 Exit codes: `0` success, `1` bad flags or I/O errors that the CLI catches.
 
+The `--out` and `--summary` files are never packed, even when they already exist inside the directory being packed: re-running `ctxpack . -o prompt.md` does not nest the previous output into the next one.
+
 Status goes to **stderr** so you can pipe stdout:
 
 ```

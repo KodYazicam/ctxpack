@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `--out` and `--summary` files are no longer packed into the output when
+  they already exist inside the packed root. Re-running
+  `ctxpack . -o prompt.md` used to nest the previous pack into itself on every
+  run, growing without bound and re-exposing old content; the skip also wins
+  over an explicit `--include`.
 - The `--no-redact` warning only counts secrets in files that are actually in
   the output; a file dropped by the token budget no longer triggers
   "secret-like string(s) left in output".

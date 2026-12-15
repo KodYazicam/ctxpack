@@ -11,6 +11,8 @@ export interface PackOptions {
   format?: OutputFormat;
   extraIgnore?: string[];
   include?: string[];
+  /** Apply the built-in noise ignores. Defaults to true. */
+  defaultIgnores?: boolean;
   redact?: boolean;
   tree?: boolean;
   maxFileBytes?: number;
@@ -76,6 +78,7 @@ export function pack(options: PackOptions): PackResult {
     root: options.root,
     extraIgnore: options.extraIgnore,
     include: options.include,
+    defaultIgnores: options.defaultIgnores,
     maxFileBytes: options.maxFileBytes,
     skipPaths: options.skipPaths,
     onlyPaths: options.onlyPaths,

@@ -11,6 +11,7 @@ export interface CtxpackConfig {
   tree?: boolean;
   redact?: boolean;
   failOnSecrets?: boolean;
+  defaultIgnores?: boolean;
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
@@ -26,6 +27,7 @@ const KEYS = new Set([
   "tree",
   "redact",
   "failOnSecrets",
+  "defaultIgnores",
   "include",
   "ignore",
   "maxFileBytes",
@@ -93,6 +95,7 @@ export function loadConfig(path: string): CtxpackConfig {
       case "tree":
       case "redact":
       case "failOnSecrets":
+      case "defaultIgnores":
         if (typeof value !== "boolean") {
           throw new Error(`${path}: ${key} must be true or false`);
         }

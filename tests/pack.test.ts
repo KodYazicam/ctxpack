@@ -642,6 +642,43 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("cannot write");
   });
 
+  it("--no-default-ignores lets --include reach a default-ignored path", () => {
+    const root = fixture();
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[];
+    try {
+      codes = [
+        run([root, "--dry-run", "--verbose", "--include", "node_modules/**"]),
+        run([
+          root,
+          "--dry-run",
+          "--verbose",
+          "--include",
+          "node_modules/**",
+          "--no-default-ignores",
+        ]),
+        run([
+          root,
+          "--dry-run",
+          "--verbose",
+          "--include",
+          "node_modules/**",
+          "--no-default-ignores",
+          "--default-ignores",
+        ]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([0, 0, 0]);
+    expect(errors.join("\n")).toContain("keep    node_modules/left-pad/index.js");
+    expect(errors.join("\n").split("keep    node_modules/").length - 1).toBe(1);
+  });
+
   it("does not write the summary when the main output write fails", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-summary-fail-"));

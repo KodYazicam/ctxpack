@@ -10,10 +10,10 @@ import {
 import { join, extname, resolve, sep } from "node:path";
 import {
   compileIgnorePatterns,
+  isExcluded,
   isIncluded,
   loadIgnoreRules,
   loadNestedIgnore,
-  isIgnored,
   toRelative,
   type IgnoreRule,
 } from "./gitignore.js";
@@ -178,7 +178,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
         continue; // dangling link
       }
     }
-    if (isIgnored(rel, localRules, isDir)) continue;
+    if (isExcluded(rel, localRules, isDir)) continue;
     if (isDir) {
       visit(abs, localRules, context);
       continue;

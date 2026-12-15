@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isIgnored, loadIgnoreRules, loadNestedIgnore, toRelative } from "../src/gitignore.js";
+import { isExcluded, isIgnored, loadIgnoreRules, loadNestedIgnore, toRelative } from "../src/gitignore.js";
 
 function rulesFrom(gitignore: string): ReturnType<typeof loadIgnoreRules> {
   const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-"));
@@ -167,5 +167,19 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     const start = performance.now();
     expect(isIgnored(path, rules, false)).toBe(false);
     expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("judges a path on its own segments once ancestors were pruned", () => {
+    // The walker never descends into `cache` before `!cache/` un-ignores it,
+    // so the positive rule must not exclude its children a second time.
+    const unignored = rulesFrom("cache\n!cache/\n");
+    expect(isExcluded("cache", unignored, true)).toBe(false);
+    expect(isExcluded("cache/b.txt", unignored, false)).toBe(false);
+
+    // `foo/**` does not cover `foo` itself, so a negation below it can match.
+    const globstar = rulesFrom("foo/**\n!important.tmp\n");
+    expect(isExcluded("foo", globstar, true)).toBe(false);
+    expect(isExcluded("foo/important.tmp", globstar, false)).toBe(false);
+    expect(isExcluded("foo/other.tmp", globstar, false)).toBe(true);
   });
 });

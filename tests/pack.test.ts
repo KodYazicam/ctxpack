@@ -1,4 +1,11 @@
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  writeFileSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -186,6 +193,35 @@ describe("pack", () => {
     expect(xml.output).toContain("<context");
     expect(JSON.parse(json.output).generator).toBe("ctxpack");
   });
+
+  it("keeps the rendered output within the budget, tree included", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-budget-"));
+    mkdirSync(join(dir, "src"));
+    for (let i = 0; i < 120; i += 1) {
+      writeFileSync(
+        join(dir, "src", `file-with-a-longish-name-${i}.ts`),
+        "export const x = 1;\n",
+      );
+    }
+    for (const format of ["markdown", "xml", "json"] as const) {
+      const result = pack({ root: dir, maxTokens: 600, format });
+      expect(result.tokens).toBeLessThanOrEqual(600);
+      expect(result.files.length + result.dropped.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("throws for a missing root", () => {
+    const missing = join(mkdtempSync(join(tmpdir(), "ctxpack-missing-")), "nope");
+    expect(() => pack({ root: missing })).toThrow(/root does not exist/);
+  });
+
+  it("strips characters that are invalid in XML", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-"));
+    writeFileSync(join(dir, "note.txt"), "hello\u0001world\n");
+    const result = pack({ root: dir, format: "xml", tree: false });
+    expect(result.output).toContain("helloworld");
+    expect(result.output).not.toContain("\u0001");
+  });
 });
 
 describe("cli", () => {
@@ -233,6 +269,71 @@ describe("cli", () => {
     expect(typeof parsed.tokens).toBe("number");
     expect(parsed.kept.some((f: { path: string }) => f.path === "src/index.ts")).toBe(true);
     expect(parsed.kept.every((f: { path: string }) => typeof f.path === "string")).toBe(true);
+  });
+
+  it("rejects options without a value", () => {
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[] = [];
+    try {
+      codes = [
+        run([".", "-o"]),
+        run([".", "--max-tokens"]),
+        run([".", "--format"]),
+        run([".", "--ignore"]),
+        run([".", "--include"]),
+        run([".", "--summary"]),
+        run([".", "--max-file-bytes"]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(errors.join("\n")).toContain("requires a value");
+  });
+
+  it("fails on a missing root instead of writing an empty pack", () => {
+    const missing = join(mkdtempSync(join(tmpdir(), "ctxpack-missing-")), "nope");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    const code = run([missing]);
+    console.error = origErr;
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("root does not exist");
+  });
+
+  it("does not write the summary file during a dry run", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-dry-"));
+    const summary = join(dir, "summary.json");
+    const origErr = console.error;
+    console.error = () => {};
+    const code = run([root, "--dry-run", "--summary", summary]);
+    console.error = origErr;
+    expect(code).toBe(0);
+    expect(existsSync(summary)).toBe(false);
+  });
+
+  it("honours --max-file-bytes and rejects invalid values", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-maxbytes-"));
+    const out = join(dir, "prompt.md");
+    const origErr = console.error;
+    console.error = () => {};
+    const code = run([root, "--max-file-bytes", "12", "-o", out]);
+    const bad = run([root, "--max-file-bytes", "nope"]);
+    const zero = run([root, "--max-file-bytes", "0"]);
+    console.error = origErr;
+    expect(code).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("[truncated by ctxpack]");
+    expect(bad).toBe(1);
+    expect(zero).toBe(1);
   });
 });
 

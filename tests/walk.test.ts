@@ -154,6 +154,35 @@ describe("walkFiles ignore precedence", () => {
   });
 });
 
+describe("walkFiles default ignores", () => {
+  it("can disable the built-in list without disabling .gitignore", () => {
+    const root = temp("ctxpack-defaults-");
+    mkdirSync(join(root, "dist"));
+    writeFileSync(join(root, "dist", "bundle.js"), "export const bundled = 1;\n");
+    writeFileSync(join(root, ".gitignore"), "ignored.txt\n");
+    writeFileSync(join(root, "ignored.txt"), "x\n");
+    writeFileSync(join(root, ".env"), "SECRET=1\n");
+
+    const withDefaults = walkFiles({ root, include: ["dist/**"] }).map((file) => file.path);
+    expect(withDefaults).toEqual([]);
+
+    const withoutDefaults = walkFiles({
+      root,
+      include: ["dist/**"],
+      defaultIgnores: false,
+    }).map((file) => file.path);
+    expect(withoutDefaults).toEqual(["dist/bundle.js"]);
+
+    // --no-default-ignores does not turn off the project's .gitignore.
+    const projectRules = walkFiles({
+      root,
+      include: ["ignored.txt", ".env"],
+      defaultIgnores: false,
+    }).map((file) => file.path);
+    expect(projectRules).toEqual([".env"]);
+  });
+});
+
 describe("walkFiles include globs", () => {
   it("matches like gitignore: unanchored without a slash, anchored with one", () => {
     const root = temp("ctxpack-include-");

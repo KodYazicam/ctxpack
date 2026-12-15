@@ -233,6 +233,8 @@ ctxpack diff <before> <after> [--json]
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable)
+      --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
+      --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
@@ -269,6 +271,8 @@ Always skipped:
 | Binaries (png, pdf, wasm, fonts, archives) | Not text |
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
+
+`--no-default-ignores` disables only the built-in list above (not `.gitignore` or `--ignore`). Useful when you really want a generated `dist/` file or a lockfile: combine it with a narrow `--include`, e.g. `ctxpack . --include 'dist/bundle.js' --no-default-ignores`. Without a narrow include it will happily walk `node_modules/` and pack `.env`; redaction is still on by default.
 
 `--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, `?`, and `[...]` character classes are supported, and `\` escapes a literal character. A `!` pattern excludes again; the last matching pattern wins and nothing is included by default, so `--include 'src/**' --include '!src/vendor/**'` packs `src` without `vendor`.
 
@@ -314,7 +318,7 @@ Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automa
 }
 ```
 
-Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `include`, `ignore`, `maxFileBytes`.
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `maxFileBytes`.
 
 - CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
 - `out` and `summary` from the config are resolved relative to the config file, not the current directory.

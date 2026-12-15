@@ -42,6 +42,8 @@ Options:
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable; ! excludes)
+      --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
+      --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
@@ -138,6 +140,7 @@ interface Args {
   tree?: boolean;
   ignore: string[];
   include: string[];
+  defaultIgnores?: boolean;
   maxFileBytes?: number;
   config?: string;
   noConfig: boolean;
@@ -258,6 +261,12 @@ function parseArgs(argv: string[]): Args {
       case "--include":
         args.include.push(value(token));
         break;
+      case "--no-default-ignores":
+        args.defaultIgnores = false;
+        break;
+      case "--default-ignores":
+        args.defaultIgnores = true;
+        break;
       case "--max-file-bytes":
         args.maxFileBytes = Number(value(token));
         break;
@@ -372,6 +381,7 @@ export function run(argv: string[]): number {
   const redact = args.redact ?? config?.redact ?? true;
   const tree = args.tree ?? config?.tree ?? true;
   const failOnSecrets = args.failOnSecrets ?? config?.failOnSecrets ?? false;
+  const defaultIgnores = args.defaultIgnores ?? config?.defaultIgnores ?? true;
   const out = args.out ?? (config?.out ? resolve(configDir, config.out) : undefined);
   const summaryFile =
     args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
@@ -423,6 +433,7 @@ export function run(argv: string[]): number {
       format,
       extraIgnore: ignore,
       include,
+      defaultIgnores,
       onlyPaths,
       maxFileBytes,
       redact,

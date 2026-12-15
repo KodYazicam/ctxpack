@@ -52,8 +52,13 @@ const MAX_PATTERN_LENGTH = 4096;
 
 const GLOBSTAR: IgnoreSegment = { globstar: true, match: () => false };
 
-export function loadIgnoreRules(root: string): IgnoreRule[] {
-  const lines: string[] = [...DEFAULT_IGNORES];
+export function loadIgnoreRules(
+  root: string,
+  options: { defaults?: boolean } = {},
+): IgnoreRule[] {
+  // `--no-default-ignores` disables only this built-in list: the project's
+  // .gitignore files and --ignore still apply.
+  const lines: string[] = options.defaults === false ? [] : [...DEFAULT_IGNORES];
   const gitignore = join(root, ".gitignore");
   if (existsSync(gitignore)) {
     lines.push(...readLines(gitignore));

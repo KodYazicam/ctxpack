@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   packed output, even after redaction, so CI can stop and a human can look.
   \`--no-fail-on-secrets\` overrides a config that enables it, and the guard
   also runs with \`--dry-run\`.
+- `--no-default-ignores` (and `defaultIgnores` in the config file) disables
+  only the built-in noise list, so `--include 'dist/**'` can reach a generated
+  file while `.gitignore` and `--ignore` still apply. `--default-ignores`
+  re-enables it.
 - GNU-style argument handling: `--flag=value` for every long option that
   takes a value, `--` to treat the rest of the command line as paths, and an
   error for a second positional path instead of silently packing the last one.

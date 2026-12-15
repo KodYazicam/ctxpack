@@ -52,13 +52,12 @@ const MAX_PATTERN_LENGTH = 4096;
 
 const GLOBSTAR: IgnoreSegment = { globstar: true, match: () => false };
 
-export function loadIgnoreRules(root: string, extra: string[] = []): IgnoreRule[] {
+export function loadIgnoreRules(root: string): IgnoreRule[] {
   const lines: string[] = [...DEFAULT_IGNORES];
   const gitignore = join(root, ".gitignore");
   if (existsSync(gitignore)) {
     lines.push(...readLines(gitignore));
   }
-  lines.push(...extra);
   return compileLines(lines, "");
 }
 

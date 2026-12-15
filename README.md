@@ -54,6 +54,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [Packing only what changed](#packing-only-what-changed)
 - [Configuration file](#configuration-file)
 - [Comparing snapshots](#comparing-snapshots)
+- [Repository stats](#repository-stats)
 - [Token budget](#token-budget)
 - [Secret redaction](#secret-redaction)
 - [Markdown fences](#markdown-fences)
@@ -218,9 +219,11 @@ Outputs: `tokens`, `files`, and `summary`.
 ctxpack [dir] [options]
 ctxpack mcp
 ctxpack diff <before> <after> [--json]
+ctxpack stats [dir] [--json] [--top <n>]
 
   mcp                      Start the stdio MCP server (see above)
   diff <before> <after>    Compare two packs or directories (--json)
+  stats [dir]              Summarize files, bytes, tokens, extensions, secrets
   [dir]                    Root to walk (default: .)
   -o, --out <file>         Write to file (default: stdout)
   -m, --max-tokens <n>     Token budget of the rendered output (default: 80000)
@@ -340,6 +343,33 @@ ctxpack diff old-pack.json new-pack.json --json
 
 Each side is a directory (packed in memory with the default options) or a JSON pack written by `ctxpack --format json`. The same comparison is available to agents as the `diff_context` MCP tool. A file counts as changed when its packed content differs; token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
 
+## Repository stats
+
+Before packing, `ctxpack stats` tells you what you are dealing with:
+
+```bash
+ctxpack stats .
+ctxpack stats ./src --top 5
+ctxpack stats . --json > stats.json
+```
+
+```text
+root      /repo
+files     123
+bytes     456789
+tokens≈   12345
+secrets   2
+
+by extension:
+  .ts    80 files   300000 bytes   tokens≈8000
+  .md    12 files    20000 bytes   tokens≈1200
+
+largest files:
+  tokens≈5000   50000 bytes   src/big.ts
+```
+
+It walks with the same options as `pack` (`--include`, `--ignore`, `--max-file-bytes`, `--no-default-ignores`, and the config file), so ignore rules, binary skipping, and truncation match exactly. `bytes` is the on-disk size; `tokens≈` is estimated from the packed (possibly truncated) content; `secrets` counts secret-like hits. `--json` prints the structured `RepoStats` object, and the library exports `collectStats()` and `formatStats()`.
+
 ## Token budget
 
 Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII source at roughly four characters per token and gives non-English text a higher per-character cost (CJK the highest), so Turkish, Cyrillic, Arabic, or Japanese files are not silently under-budgeted. If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
@@ -427,6 +457,7 @@ result.redactedCount;
 | `readSnapshot(path)` | Directory or JSON pack → snapshot |
 | `diffSnapshots(before, after)` | Classify added, removed, changed, and unchanged files |
 | `formatDiff(diff)` | Human-readable diff report |
+| `collectStats(options)` / `formatStats(stats)` | Per-extension, largest-file, token, and secret summary |
 | `runCli(argv)` | Same as the binary |
 | `packageVersion()` | Version from package.json |
 | `createMcpServer()` | Build the MCP server without starting a transport (`@kodyazicam/ctxpack/mcp`) |

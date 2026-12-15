@@ -18,14 +18,22 @@ It **will** put source into the output file. Treat `prompt.md` as sensitive:
 
 Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 
-- AWS access keys (`AKIA…`)
+- AWS access keys (`AKIA…`) and secret access key assignments
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
+- GitLab personal access tokens (`glpat-…`)
 - OpenAI keys (`sk-…`, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
+- Hugging Face tokens (`hf_…`)
 - Stripe live / webhook secrets
-- Slack tokens
+- SendGrid keys (`SG.…`)
+- Slack tokens and webhook URLs
+- Google API keys (`AIza…`)
+- Telegram bot tokens
+- npm access tokens (`npm_…`)
 - PEM private keys
 - Quoted `password=` / `api_key=` assignments
+
+The README's [secret redaction](README.md#secret-redaction) section is the canonical list.
 
 It will miss custom formats. If a file must never leave the machine, `--ignore` it.
 

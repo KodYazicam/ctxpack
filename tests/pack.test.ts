@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   mkdtempSync,
   writeFileSync,
@@ -8,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { pack } from "../src/pack.js";
 import { estimateTokens, estimateTokensOfFiles, heuristicTokens } from "../src/tokens.js";
@@ -801,5 +802,30 @@ describe("walkFiles include globs", () => {
     expect(single).not.toContain("README.md");
     const directory = walkFiles({ root, include: ["pkg/**"] }).map((file) => file.path);
     expect(directory).toContain("pkg/keep.ts");
+  });
+});
+
+describe("examples/demo", () => {
+  it("packs the documented fixture deterministically", () => {
+    const demo = fileURLToPath(new URL("../examples/demo", import.meta.url));
+    const root = join(mkdtempSync(join(tmpdir(), "ctxpack-demo-")), "demo");
+    // Copy outside the repository so the enclosing project's own ignore
+    // rules cannot change what the fixture demonstrates.
+    cpSync(demo, root, { recursive: true });
+
+    const result = pack({ root, maxTokens: 100_000 });
+    const kept = result.files.map((file) => file.path).sort();
+    expect(kept).toContain("README.md");
+    expect(kept).toContain("package.json");
+    expect(kept).toContain("src/greet.ts");
+    expect(kept).toContain("src/greet.test.ts");
+    expect(kept).toContain("src/index.ts");
+    // Root .gitignore, nested src/.gitignore, and the built-in defaults.
+    expect(kept).not.toContain("dist/bundle.js");
+    expect(kept).not.toContain("debug.log");
+    expect(kept).not.toContain("src/types.generated.ts");
+
+    // Same tree, same bytes: ordering and ranking are deterministic.
+    expect(pack({ root, maxTokens: 100_000 }).output).toBe(result.output);
   });
 });

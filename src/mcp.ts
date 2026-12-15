@@ -28,7 +28,7 @@ const maxFileBytesSchema = z
   .positive()
   .max(5_000_000)
   .optional()
-  .describe("Skip files larger than this many bytes. Default: 200000.");
+  .describe("Truncate files larger than this many bytes. Default: 200000.");
 
 function errorResult(error: unknown): CallToolResult {
   const message = error instanceof Error ? error.message : String(error);

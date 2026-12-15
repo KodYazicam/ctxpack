@@ -119,6 +119,39 @@ describe("changedFiles", () => {
     expect(() => changedFiles({ root, ref: "--ext-diff" })).toThrow(/invalid git revision/);
   });
 
+  it("keeps non-ASCII, spaces, and newlines in changed paths", () => {
+    const root = repo();
+    write(root, "base.txt", "base\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "one");
+
+    write(root, "über.ts", "u\n");
+    git(root, "add", "über.ts");
+    write(root, "über.ts", "u2\n");
+    write(root, " leading and trailing .txt ", "s\n");
+    write(root, "line\nbreak.txt", "n\n");
+
+    const changed = changedFiles({ root });
+    expect(changed).toEqual(
+      [" leading and trailing .txt ", "line\nbreak.txt", "über.ts"].sort(),
+    );
+    // --staged sees the index, where only über.ts is staged.
+    expect(changedFiles({ root, staged: true })).toEqual(["über.ts"]);
+
+    const walked = walkFiles({ root, onlyPaths: changed })
+      .map((file) => file.path)
+      .sort();
+    expect(walked).toEqual(changed);
+  });
+
+  it.skipIf(process.platform === "win32")("keeps a backslash in a POSIX filename", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-backslash-"));
+    write(root, "a\\b.txt", "x\n");
+    expect(walkFiles({ root, onlyPaths: ["a\\b.txt"] }).map((file) => file.path)).toEqual([
+      "a\\b.txt",
+    ]);
+  });
+
   it("scopes the MCP pack_context helper to a diff", () => {
     const root = repo();
     write(root, "base.ts", "export const base = 1;\n");
@@ -171,6 +204,7 @@ describe("cli changed-file flags", () => {
     expect(run([root, "--changed", "--since", "HEAD"])).toBe(1);
     expect(run([root, "--changed", "--staged"])).toBe(1);
     expect(run([root, "--since", "nope"])).toBe(1);
+    expect(run([root, "--since=--no-index"])).toBe(1);
   });
 
   it("reports a non-repository root", () => {

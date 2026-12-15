@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--changed`, `--since`, and `--staged` read git's NUL-separated output (`-z`), so non-ASCII names, filenames with leading or trailing spaces, and even a newline in a name are packed exactly as git reports them instead of being quoted, trimmed, or split. `onlyPaths` now normalizes the platform separator only, keeping a backslash in a POSIX filename.
 - A slash inside a bracket expression is a class member, not a path separator: `[a/b].txt` now matches `a.txt` and `b.txt` like git's wildmatch instead of splitting into two broken segments, and the pattern is still anchored because git anchors on any slash.
 - An escaped separator after a globstar (`**\/x`) still has to match a real slash, so the globstar consumes at least one component: `a/x` matches, `x` does not, exactly like git.
 - A directory-only rule that ends in `/**/` no longer hides files directly under the matched directory: `foo/**/` keeps `foo/a.txt` (git only matches the directory `foo/sub`), while `foo/sub/a.txt` stays hidden as before. A plain trailing `/**` also leaves the directory itself alone (`abc/**` does not hide `abc`), so a negation below it can still apply.

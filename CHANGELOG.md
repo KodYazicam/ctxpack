@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- File ordering is locale-independent: the walker, the snapshot reader, diff lists, and tree keys share one code-unit comparator, so the same repository packs to the same output on every machine (and under any `LC_ALL`) instead of following the runtime collation.
 - `--changed`, `--since`, and `--staged` read git's NUL-separated output (`-z`), so non-ASCII names, filenames with leading or trailing spaces, and even a newline in a name are packed exactly as git reports them instead of being quoted, trimmed, or split. `onlyPaths` now normalizes the platform separator only, keeping a backslash in a POSIX filename.
 - A slash inside a bracket expression is a class member, not a path separator: `[a/b].txt` now matches `a.txt` and `b.txt` like git's wildmatch instead of splitting into two broken segments, and the pattern is still anchored because git anchors on any slash.
 - An escaped separator after a globstar (`**\/x`) still has to match a real slash, so the globstar consumes at least one component: `a/x` matches, `x` does not, exactly like git.

@@ -8,6 +8,7 @@ import {
   statSync,
 } from "node:fs";
 import { join, extname, resolve, sep } from "node:path";
+import { compareCodeUnits } from "./order.js";
 import {
   compileIgnorePatterns,
   isExcluded,
@@ -131,7 +132,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     seen: new Set(),
   };
   visit(root, rules, context, rootReal);
-  context.files.sort((a, b) => a.path.localeCompare(b.path));
+  context.files.sort((a, b) => compareCodeUnits(a.path, b.path));
   return context.files;
 }
 
@@ -172,7 +173,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
   // under its real path instead of whichever link the OS listed first.
   const ordered = [...entries].sort(
     (a, b) =>
-      Number(a.isSymbolicLink()) - Number(b.isSymbolicLink()) || a.name.localeCompare(b.name),
+      Number(a.isSymbolicLink()) - Number(b.isSymbolicLink()) || compareCodeUnits(a.name, b.name),
   );
 
   for (const entry of ordered) {
@@ -324,7 +325,7 @@ export function buildTree(paths: string[]): string {
 }
 
 function renderTree(node: Record<string, unknown>, prefix: string): string[] {
-  const names = Object.keys(node).sort();
+  const names = Object.keys(node).sort(compareCodeUnits);
   const lines: string[] = [];
   names.forEach((name, index) => {
     const last = index === names.length - 1;

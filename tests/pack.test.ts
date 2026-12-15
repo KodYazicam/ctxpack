@@ -576,6 +576,7 @@ describe("cli", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-write-"));
     const blocker = join(dir, "file.txt");
     writeFileSync(blocker, "not a directory");
+    const summary = join(dir, "summary.json");
     const errors: string[] = [];
     const origErr = console.error;
     console.error = (msg?: unknown) => {
@@ -583,12 +584,14 @@ describe("cli", () => {
     };
     let code: number;
     try {
-      code = run([root, "-o", join(blocker, "out.md")]);
+      code = run([root, "-o", join(blocker, "out.md"), "--summary", summary]);
     } finally {
       console.error = origErr;
     }
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain("cannot write");
+    // A failed pack must not leave a summary behind.
+    expect(existsSync(summary)).toBe(false);
   });
 
   it("accepts --flag=value and -- before a dash path", () => {

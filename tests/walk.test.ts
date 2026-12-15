@@ -132,4 +132,19 @@ describe("walkFiles include globs", () => {
     ]);
     expect(walkFiles({ root, include: ["src/*.ts"] }).map((file) => file.path)).toEqual(["src/a.ts"]);
   });
+
+  it("honours ! in include globs, last match wins", () => {
+    const root = temp("ctxpack-include-negation-");
+    mkdirSync(join(root, "docs"));
+    writeFileSync(join(root, "docs", "a.md"), "a\n");
+    writeFileSync(join(root, "docs", "b.md"), "b\n");
+    writeFileSync(join(root, "README.md"), "# demo\n");
+    expect(
+      walkFiles({ root, include: ["docs/**", "!docs/a.md"] }).map((file) => file.path),
+    ).toEqual(["docs/b.md"]);
+    expect(walkFiles({ root, include: ["!*.md"] })).toEqual([]);
+    expect(
+      walkFiles({ root, include: ["!docs/**", "docs/a.md"] }).map((file) => file.path),
+    ).toEqual(["docs/a.md"]);
+  });
 });

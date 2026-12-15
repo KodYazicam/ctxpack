@@ -3,8 +3,5 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "A tiny fixture project for the ctxpack docs and tests.",
-  "scripts": {
-    "test": "node --test src/greet.test.ts"
-  }
+  "description": "A tiny fixture project for the ctxpack docs and tests."
 }

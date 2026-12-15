@@ -19,6 +19,10 @@ export interface ChangedFilesOptions {
  */
 export function changedFiles(options: ChangedFilesOptions): string[] {
   const ref = options.ref ?? "HEAD";
+  // execFile passes the ref as one argument, but git still parses an argument
+  // that starts with "-" as an option: `--since=--output=/tmp/x` made git
+  // write a file. A revision never starts with a dash.
+  if (ref.startsWith("-")) throw new Error(`invalid git revision: ${ref}`);
   const git = (args: string[]): string => {
     try {
       return execFileSync("git", ["-C", options.root, ...args], {

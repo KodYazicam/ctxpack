@@ -109,6 +109,16 @@ describe("changedFiles", () => {
     expect(() => changedFiles({ root, ref: "nope" })).toThrow(/unknown git revision: nope/);
   });
 
+  it("rejects a revision that starts with a dash instead of running it as a git option", () => {
+    const root = repo();
+    write(root, "a.txt", "a\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "one");
+    const target = join(root, "pwned.txt");
+    expect(() => changedFiles({ root, ref: `--output=${target}` })).toThrow(/invalid git revision/);
+    expect(() => changedFiles({ root, ref: "--ext-diff" })).toThrow(/invalid git revision/);
+  });
+
   it("scopes the MCP pack_context helper to a diff", () => {
     const root = repo();
     write(root, "base.ts", "export const base = 1;\n");

@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A directory-only rule that ends in `/**/` no longer hides files directly under the matched directory: `foo/**/` keeps `foo/a.txt` (git only matches the directory `foo/sub`), while `foo/sub/a.txt` stays hidden as before.
 - `.git` is never packed, even when a `.gitignore` negation (`!**`) would re-include it. git refuses to track anything inside it, and packing it dumped hooks, objects, and config into the context.
+- A `--since` value that starts with `-` is rejected as an invalid git revision instead of being passed to git as an option: `--since=--output=<file>` could make git write to an arbitrary path, and `--ext-diff` could run an external diff driver. The check lives in `changedFiles()`, so the CLI, the library, and the MCP tool are all covered.
 - A failed `--out` write no longer leaves a `--summary` file behind: the
   summary is written only after the main output succeeds.
 - The composite action now fails the step on an invalid `redact` or `tree`

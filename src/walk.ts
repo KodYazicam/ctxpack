@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { join, extname, sep } from "node:path";
 import {
-  compileGlob,
   compileIgnorePatterns,
+  isIncluded,
   loadIgnoreRules,
   loadNestedIgnore,
   isIgnored,
@@ -65,7 +65,7 @@ interface WalkContext {
   root: string;
   rootReal: string;
   maxBytes: number;
-  include: Array<(path: string) => boolean> | undefined;
+  includeRules: IgnoreRule[] | undefined;
   extraRules: IgnoreRule[];
   files: FileEntry[];
   seen: Set<string>;
@@ -89,13 +89,13 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   const extraRules = compileIgnorePatterns(options.extraIgnore ?? []);
   const include = (options.include ?? [])
     .map((pattern) => pattern.replace(/^\.\//, ""))
-    .filter(Boolean)
-    .map(compileGlob);
+    .filter(Boolean);
+  const includeRules = include.length ? compileIgnorePatterns(include) : undefined;
   const context: WalkContext = {
     root,
     rootReal,
     maxBytes: options.maxFileBytes ?? 200_000,
-    include: include.length ? include : undefined,
+    includeRules,
     extraRules,
     files: [],
     seen: new Set(),
@@ -164,7 +164,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
       }
       if (!isWithin(context.rootReal, target)) continue;
     }
-    if (context.include && !context.include.some((matches) => matches(rel))) continue;
+    if (context.includeRules && !isIncluded(rel, context.includeRules)) continue;
     if (BINARY_EXT.has(extname(entry.name).toLowerCase())) continue;
     let stat;
     try {

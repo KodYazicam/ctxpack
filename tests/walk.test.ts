@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,6 +105,38 @@ describe("walkFiles edge cases", () => {
     expect(walkFiles({ root, maxFileBytes: 4 })[0].content).toBe("a");
     expect(walkFiles({ root, maxFileBytes: 5 })[0].content).toBe("a😀");
   });
+});
+
+describe("walkFiles deep trees", () => {
+  it("walks a deep tree in bounded time", () => {
+    const root = temp("ctxpack-deep-");
+    const dirs = [root];
+    let dir = root;
+    try {
+      for (let i = 0; i < 1000; i += 1) {
+        dir = join(dir, "d");
+        mkdirSync(dir);
+        dirs.push(dir);
+      }
+      writeFileSync(join(dir, "leaf.txt"), "leaf\n");
+      const start = performance.now();
+      const files = walkFiles({ root });
+      expect(files).toHaveLength(1);
+      expect(files[0].path.endsWith("leaf.txt")).toBe(true);
+      // Resolving the full path of every directory was cubic: minutes here.
+      expect(performance.now() - start).toBeLessThan(20_000);
+    } finally {
+      rmSync(join(dir, "leaf.txt"), { force: true });
+      // Remove the chain level by level: recursive rm overflows the stack.
+      for (const d of dirs.reverse()) {
+        try {
+          rmdirSync(d);
+        } catch {
+          // already gone
+        }
+      }
+    }
+  }, 30_000);
 });
 
 describe("walkFiles ignore files", () => {

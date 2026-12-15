@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--max-file-bytes <n>` on the CLI, matching the MCP tool and library option.
 - Secret patterns for GitLab personal access tokens (`glpat-`), Hugging Face
   tokens (`hf_`), and SendGrid keys (`SG.`).
+- Official GitHub Action (`action.yml`): packs a repository with configurable
+  path, output, budget, format, include/ignore globs, truncation, redaction,
+  tree, summary, and package version. Exposes `tokens`, `files`, and `summary`
+  outputs.
 
 ### Fixed
 
@@ -40,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--include` now shares `.gitignore` glob semantics with `--ignore` (`*.ts`
   matches at any depth, a pattern containing `/` is anchored, `?` works).
 - File truncation no longer splits a multi-byte UTF-8 character.
+- The fallback token heuristic now weights non-English text by character class
+  (CJK highest, then accented Latin/Cyrillic/Arabic, then ASCII), so non-English
+  source files are no longer under-budgeted. `tiktoken` is still used when
+  installed.
 
 ### Security
 

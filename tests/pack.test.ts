@@ -51,6 +51,17 @@ describe("estimateTokens", () => {
     expect(heuristicTokens("abc")).toBeGreaterThan(0);
     expect(estimateTokensOfFiles([{ content: "hello world" }, { content: "" }])).toBeGreaterThan(0);
   });
+
+  it("does not underestimate non-English text", () => {
+    const ascii = "abcdefgh";
+    const turkish = "değişken";
+    const cyrillic = "привет!!";
+    const cjk = "你好世界你好世界";
+    expect(heuristicTokens(turkish)).toBeGreaterThan(heuristicTokens(ascii));
+    expect(heuristicTokens(cyrillic)).toBeGreaterThan(heuristicTokens(ascii));
+    expect(heuristicTokens(cjk)).toBeGreaterThan(heuristicTokens(turkish));
+    expect(heuristicTokens(cjk)).toBeGreaterThanOrEqual(8);
+  });
 });
 
 describe("secrets", () => {

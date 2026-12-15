@@ -454,6 +454,8 @@ ctxpack . --max-tokens 24000 -o "$RUNNER_TEMP/context.md"
 ctxpack . --dry-run --verbose 2> plan.txt
 ```
 
+A checked-in, reproducible fixture lives in [`examples/demo`](examples/demo/README.md): a tiny TypeScript project with a nested `.gitignore` and an ignored build artifact. Its README lists the exact commands and explains why each file is kept or dropped, and a test packs it so the example cannot rot.
+
 ## Troubleshooting
 
 | Symptom | Fix |

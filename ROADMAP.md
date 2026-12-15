@@ -14,7 +14,7 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 - [ ] `kodyaz` umbrella CLI
 - [x] Official GitHub Action
 - [ ] Benchmark against `repomix`, `gitingest`, and `code2prompt`
-- [ ] Reproducible demo repository
+- [x] Reproducible demo repository
 
 ## Later
 

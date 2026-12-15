@@ -100,10 +100,16 @@ runs:
               ;;
           esac
         }
-        if [[ "$(bool_input redact "$INPUT_REDACT")" == "false" ]]; then
+        # Assign first: an invalid value makes bool_input exit 1, and only a
+        # plain assignment propagates that status to `set -e`. Inside
+        # `[[ "$(…)" ]]` the failure would be swallowed and the step would
+        # continue with redaction enabled.
+        redact="$(bool_input redact "$INPUT_REDACT")"
+        tree="$(bool_input tree "$INPUT_TREE")"
+        if [[ "$redact" == "false" ]]; then
           args+=(--no-redact)
         fi
-        if [[ "$(bool_input tree "$INPUT_TREE")" == "false" ]]; then
+        if [[ "$tree" == "false" ]]; then
           args+=(--no-tree)
         fi
         if [[ -n "$INPUT_MAX_FILE_BYTES" ]]; then

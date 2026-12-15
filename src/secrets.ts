@@ -34,6 +34,12 @@ const PATTERNS: Array<{ kind: string; regex: RegExp }> = [
   { kind: "google-api-key", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "telegram-bot-token", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g },
   { kind: "npm-token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
+  { kind: "discord-bot-token", regex: /\b[MN][A-Za-z\d]{23}\.[\w-]{6}\.[\w-]{27}\b/g },
+  { kind: "pypi-token", regex: /\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}\b/g },
+  { kind: "postman-key", regex: /\bPMAK-[A-Fa-f0-9]{24}-[A-Fa-f0-9]{34}\b/g },
+  { kind: "shopify-token", regex: /\bshp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}\b/g },
+  { kind: "twilio-api-key", regex: /\bSK[0-9a-f]{32}\b/g },
+  { kind: "azure-storage-key", regex: /\bAccountKey\s*=\s*[A-Za-z0-9+/]{86}==/g },
   {
     kind: "generic-secret",
     regex:

@@ -358,6 +358,12 @@ On by default. Patterns:
 - Google API keys (`AIza…`)
 - Telegram bot tokens (`123456:AA…`)
 - npm access tokens (`npm_…`)
+- Discord bot tokens (`M…` / `N…`)
+- PyPI tokens (`pypi-AgEIcHlwaS5vcmc…`)
+- Postman API keys (`PMAK-…`)
+- Shopify access tokens (`shpat_`, `shpca_`, `shppa_`, `shpss_`)
+- Twilio API keys (`SK` + hex)
+- Azure Storage account keys (`AccountKey=…`)
 - PEM private keys
 - Generic quoted `password=` / `api_key=` assignments
 

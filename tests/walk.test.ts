@@ -54,6 +54,15 @@ describe("walkFiles truncation", () => {
     expect(file.truncated).toBe(true);
     expect(file.content).toBe("hello world");
   });
+
+  it("rejects an invalid maxFileBytes", () => {
+    const root = temp("ctxpack-maxbytes-");
+    writeFileSync(join(root, "a.txt"), "a");
+    expect(() => walkFiles({ root, maxFileBytes: 0 })).toThrow(/maxFileBytes/);
+    expect(() => walkFiles({ root, maxFileBytes: -1 })).toThrow(/maxFileBytes/);
+    expect(() => walkFiles({ root, maxFileBytes: 1.5 })).toThrow(/maxFileBytes/);
+    expect(walkFiles({ root, maxFileBytes: 1 }).length).toBe(1);
+  });
 });
 
 describe("walkFiles include globs", () => {

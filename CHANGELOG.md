@@ -19,6 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The CLI no longer consumes another flag as an option value:
+  `ctxpack . -o --dry-run` exits 1 with `-o requires a value` instead of
+  writing a file literally named `--dry-run`.
+- `scan_secrets` (MCP) fails with `root does not exist` /
+  `root is not a directory` instead of returning a successful empty scan.
+- `pack()` rejects a non-positive or non-finite `maxTokens` and an unknown
+  `format` instead of silently ignoring them; `walkFiles()` rejects a
+  non-positive or non-integer `maxFileBytes`.
+- The GitHub Action parses the `redact` and `tree` inputs case-insensitively
+  (`True` no longer disables redaction) and fails on values other than
+  true/false.
+- The MCP `maxFileBytes` description now says files are truncated, not
+  skipped, matching the walker.
+
 - Oversized files are read up to `maxFileBytes` instead of being loaded into
   memory in full before truncation, so a huge unignored file cannot exhaust
   memory.

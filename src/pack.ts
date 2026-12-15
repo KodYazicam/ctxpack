@@ -60,6 +60,12 @@ export function pack(options: PackOptions): PackResult {
   const format = options.format ?? "markdown";
   const redact = options.redact ?? true;
   const treeEnabled = options.tree !== false;
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) {
+    throw new Error("maxTokens must be a positive number");
+  }
+  if (format !== "markdown" && format !== "xml" && format !== "json") {
+    throw new Error(`format must be markdown, xml, or json (got: ${String(format)})`);
+  }
   assertRoot(options.root);
 
   const entries = walkFiles({
@@ -149,7 +155,7 @@ export function pack(options: PackOptions): PackResult {
   };
 }
 
-function assertRoot(root: string): void {
+export function assertRoot(root: string): void {
   let stat;
   try {
     stat = statSync(root);

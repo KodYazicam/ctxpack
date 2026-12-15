@@ -374,6 +374,7 @@ ctxpack . --dry-run --verbose 2> plan.txt
 | Missing files | They may be gitignored (including nested), binary, or dropped by budget. `--verbose` |
 | Secrets still visible | Pattern may not match. `--ignore` that file. Never `--no-redact` in CI logs |
 | `Unknown option` | Flags are GNU-style. Put the directory first: `ctxpack ./src -o out.md` |
+| `requires a value` | The flag was followed by another flag. Pass its value; prefix a path that starts with `-` (`./-name`) or a glob (`[-]name`) |
 | Estimate feels low/high | It is approximate. Tighten `--max-tokens` |
 | Markdown looks broken | File contained fences; ctxpack lengthens them. Re-run on latest |
 

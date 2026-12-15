@@ -226,6 +226,13 @@ describe("pack", () => {
     expect(() => pack({ root: missing })).toThrow(/root does not exist/);
   });
 
+  it("rejects invalid library options", () => {
+    const root = fixture();
+    expect(() => pack({ root, maxTokens: Number.NaN })).toThrow(/maxTokens/);
+    expect(() => pack({ root, maxTokens: 0 })).toThrow(/maxTokens/);
+    expect(() => pack({ root, format: "yaml" as never })).toThrow(/format/);
+  });
+
   it("strips characters that are invalid in XML", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-"));
     writeFileSync(join(dir, "note.txt"), "hello\u0001world\n");
@@ -304,6 +311,28 @@ describe("cli", () => {
     }
     expect(codes).toEqual([1, 1, 1, 1, 1, 1, 1]);
     expect(errors.join("\n")).toContain("requires a value");
+  });
+
+  it("rejects a flag-like token as an option value", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-flagvalue-"));
+    const cwd = process.cwd();
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      process.chdir(dir);
+      code = run([root, "-o", "--dry-run"]);
+    } finally {
+      process.chdir(cwd);
+      console.error = origErr;
+    }
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("-o requires a value");
+    expect(existsSync(join(dir, "--dry-run"))).toBe(false);
   });
 
   it("fails on a missing root instead of writing an empty pack", () => {

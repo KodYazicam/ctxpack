@@ -1,0 +1,163 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { CONFIG_FILE, loadConfig, resolveConfigPath } from "../src/config.js";
+import { run } from "../src/cli.js";
+
+function fixture(config?: unknown): string {
+  const root = mkdtempSync(join(tmpdir(), "ctxpack-config-"));
+  mkdirSync(join(root, "src"));
+  writeFileSync(join(root, "src", "index.ts"), "export const n = 1;\n");
+  writeFileSync(join(root, "README.md"), "# demo\n");
+  if (config !== undefined) {
+    writeFileSync(
+      join(root, CONFIG_FILE),
+      typeof config === "string" ? config : JSON.stringify(config, null, 2),
+    );
+  }
+  return root;
+}
+
+function runCaptured(argv: string[]): { code: number; errors: string } {
+  const errors: string[] = [];
+  const origErr = console.error;
+  console.error = (msg?: unknown) => {
+    errors.push(String(msg ?? ""));
+  };
+  let code: number;
+  try {
+    code = run(argv);
+  } finally {
+    console.error = origErr;
+  }
+  return { code, errors: errors.join("\n") };
+}
+
+describe("config file", () => {
+  it("resolves the default file and an explicit path", () => {
+    const root = fixture();
+    expect(resolveConfigPath(root)).toBeUndefined();
+    writeFileSync(join(root, CONFIG_FILE), "{}");
+    expect(resolveConfigPath(root)).toBe(join(root, CONFIG_FILE));
+    const explicit = join(root, "custom.json");
+    expect(resolveConfigPath(root, explicit)).toBe(explicit);
+  });
+
+  it("parses every supported option", () => {
+    const path = join(fixture(), CONFIG_FILE);
+    writeFileSync(
+      path,
+      JSON.stringify({
+        maxTokens: 1000,
+        format: "xml",
+        out: "a.md",
+        summary: "s.json",
+        tree: false,
+        redact: false,
+        include: ["src/**"],
+        ignore: ["*.test.ts"],
+        maxFileBytes: 500,
+      }),
+    );
+    expect(loadConfig(path)).toEqual({
+      maxTokens: 1000,
+      format: "xml",
+      out: "a.md",
+      summary: "s.json",
+      tree: false,
+      redact: false,
+      include: ["src/**"],
+      ignore: ["*.test.ts"],
+      maxFileBytes: 500,
+    });
+  });
+
+  it("rejects malformed configs with the file name", () => {
+    const path = join(fixture(), CONFIG_FILE);
+    const cases: Array<[string, RegExp]> = [
+      ["not json", /invalid JSON/],
+      ["[]", /must contain a JSON object/],
+      [JSON.stringify({ nope: 1 }), /unknown option "nope"/],
+      [JSON.stringify({ maxTokens: 0 }), /maxTokens must be a positive number/],
+      [JSON.stringify({ maxTokens: "1" }), /maxTokens/],
+      [JSON.stringify({ format: "yaml" }), /format must be/],
+      [JSON.stringify({ tree: "no" }), /tree must be true or false/],
+      [JSON.stringify({ include: "src" }), /include must be an array/],
+      [JSON.stringify({ include: [""] }), /include must be an array/],
+      [JSON.stringify({ out: 1 }), /out must be a non-empty string/],
+      [JSON.stringify({ maxFileBytes: 1.5 }), /maxFileBytes must be a positive integer/],
+    ];
+    for (const [body, message] of cases) {
+      writeFileSync(path, body);
+      expect(() => loadConfig(path)).toThrow(message);
+      expect(() => loadConfig(path)).toThrow(path);
+    }
+    expect(() => loadConfig(join(path, "missing.json"))).toThrow(/cannot read config/);
+  });
+
+  it("applies a project config, including paths relative to it", () => {
+    const root = fixture({ include: ["src/**"], format: "json", out: "ctx.json", tree: false });
+    const { code } = runCaptured([root]);
+    expect(code).toBe(0);
+    // The cwd is not the fixture, so this also proves `out` resolves next to
+    // the config file rather than the process cwd.
+    const parsed = JSON.parse(readFileSync(join(root, "ctx.json"), "utf8"));
+    expect(parsed.files.map((file: { path: string }) => file.path)).toEqual(["src/index.ts"]);
+    expect(parsed.tree).toBe("");
+  });
+
+  it("lets CLI flags override config scalars", () => {
+    const root = fixture({ format: "json", out: "ctx.json" });
+    const cliOut = join(root, "cli.xml");
+    const { code } = runCaptured([root, "--format", "xml", "-o", cliOut]);
+    expect(code).toBe(0);
+    expect(readFileSync(cliOut, "utf8")).toContain("<context");
+    expect(existsSync(join(root, "ctx.json"))).toBe(false);
+  });
+
+  it("ignores the config with --no-config and loads another file with --config", () => {
+    const root = fixture({ include: ["src/**"] });
+    const plain = runCaptured([root, "--no-config", "--dry-run", "--verbose"]);
+    expect(plain.code).toBe(0);
+    expect(plain.errors).toContain("keep    README.md");
+
+    const alt = join(mkdtempSync(join(tmpdir(), "ctxpack-alt-config-")), "alt.json");
+    writeFileSync(alt, JSON.stringify({ include: ["README.md"] }));
+    const custom = runCaptured([root, "--config", alt, "--dry-run", "--verbose"]);
+    expect(custom.code).toBe(0);
+    expect(custom.errors).toContain("keep    README.md");
+    expect(custom.errors).not.toContain("keep    src/index.ts");
+  });
+
+  it("concatenates include/ignore arrays from config and CLI", () => {
+    const root = fixture({ ignore: ["src/**"] });
+    const { code, errors } = runCaptured([root, "--dry-run", "--verbose", "--ignore", "README.md"]);
+    expect(code).toBe(0);
+    expect(errors).not.toContain("keep    src/index.ts");
+    expect(errors).not.toContain("keep    README.md");
+  });
+
+  it("can re-enable tree and redaction from the CLI", () => {
+    const root = fixture({ tree: false, redact: false });
+    writeFileSync(
+      join(root, "src", "secret.ts"),
+      'const k = "sk-abcdefghijklmnopqrstuvwxyz1234567890ab";\n',
+    );
+    const out = join(root, "out.md");
+    const { code } = runCaptured([root, "--tree", "--redact", "-o", out]);
+    expect(code).toBe(0);
+    const text = readFileSync(out, "utf8");
+    expect(text).toContain("## Repository tree");
+    expect(text).toContain("[REDACTED]");
+    expect(text).not.toContain("sk-abcdefghijklmnopqrstuvwxyz1234567890ab");
+  });
+
+  it("fails the CLI on an invalid config", () => {
+    const root = fixture("not json");
+    const { code, errors } = runCaptured([root]);
+    expect(code).toBe(1);
+    expect(errors).toContain("invalid JSON");
+    expect(errors).toContain(join(root, CONFIG_FILE));
+  });
+});

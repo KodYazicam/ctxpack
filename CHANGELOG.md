@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Project config file: `ctxpack.config.json` in the packed root (or
+  `--config <file>`, disabled with `--no-config`) supplies defaults for
+  `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `include`,
+  `ignore`, and `maxFileBytes`. CLI flags win over the config, arrays
+  concatenate, and new `--tree` / `--redact` flags can re-enable what a config
+  disables.
 - Git-aware filtering: `--changed`, `--since <ref>`, and `--staged` pack only
   the files in a diff (plus untracked files for a working-tree comparison).
   The library exports `changedFiles()` and accepts `onlyPaths` on `pack()` /

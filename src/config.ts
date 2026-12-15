@@ -1,0 +1,108 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { OutputFormat } from "./pack.js";
+
+/** Defaults a project can commit instead of repeating CLI flags. */
+export interface CtxpackConfig {
+  maxTokens?: number;
+  format?: OutputFormat;
+  out?: string;
+  summary?: string;
+  tree?: boolean;
+  redact?: boolean;
+  include?: string[];
+  ignore?: string[];
+  maxFileBytes?: number;
+}
+
+export const CONFIG_FILE = "ctxpack.config.json";
+
+const KEYS = new Set([
+  "maxTokens",
+  "format",
+  "out",
+  "summary",
+  "tree",
+  "redact",
+  "include",
+  "ignore",
+  "maxFileBytes",
+]);
+
+const FORMATS = new Set(["markdown", "xml", "json"]);
+
+/** The explicit path when given, otherwise the default file if it exists. */
+export function resolveConfigPath(root: string, explicit?: string): string | undefined {
+  if (explicit) return resolve(explicit);
+  const candidate = resolve(root, CONFIG_FILE);
+  return existsSync(candidate) ? candidate : undefined;
+}
+
+export function loadConfig(path: string): CtxpackConfig {
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`cannot read config ${path}: ${message}`);
+  }
+  // Tolerate a UTF-8 BOM, which JSON.parse rejects.
+  const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`invalid JSON in ${path}: ${message}`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${path} must contain a JSON object`);
+  }
+
+  const config: CtxpackConfig = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!KEYS.has(key)) throw new Error(`${path}: unknown option "${key}"`);
+    switch (key) {
+      case "maxTokens":
+        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+          throw new Error(`${path}: maxTokens must be a positive number`);
+        }
+        config.maxTokens = value;
+        break;
+      case "maxFileBytes":
+        if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+          throw new Error(`${path}: maxFileBytes must be a positive integer`);
+        }
+        config.maxFileBytes = value;
+        break;
+      case "format":
+        if (typeof value !== "string" || !FORMATS.has(value)) {
+          throw new Error(`${path}: format must be markdown, xml, or json`);
+        }
+        config.format = value as OutputFormat;
+        break;
+      case "out":
+      case "summary":
+        if (typeof value !== "string" || value === "") {
+          throw new Error(`${path}: ${key} must be a non-empty string`);
+        }
+        config[key] = value;
+        break;
+      case "tree":
+      case "redact":
+        if (typeof value !== "boolean") {
+          throw new Error(`${path}: ${key} must be true or false`);
+        }
+        config[key] = value;
+        break;
+      case "include":
+      case "ignore":
+        if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item === "")) {
+          throw new Error(`${path}: ${key} must be an array of non-empty strings`);
+        }
+        config[key] = value as string[];
+        break;
+    }
+  }
+  return config;
+}

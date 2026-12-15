@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A negated ignore rule (`!logs/`) no longer re-includes every file below the
+  matched directory. Git only unignores the path the negation matches, so
+  `*.log` still hides `logs/app.log`; `!logs/**` still re-includes the subtree.
 - The CLI no longer consumes another flag as an option value:
   `ctxpack . -o --dry-run` exits 1 with `-o requires a value` instead of
   writing a file literally named `--dry-run`.

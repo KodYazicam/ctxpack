@@ -124,6 +124,26 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("foo.txt", loadIgnoreRules(dir), false)).toBe(true);
   });
 
+  it("does not re-include children of a negated directory", () => {
+    const rules = rulesFrom("*.log\n!logs/\n");
+    expect(isIgnored("logs", rules, true)).toBe(false);
+    expect(isIgnored("logs/app.log", rules, false)).toBe(true);
+    expect(isIgnored("logs/deep/app.log", rules, false)).toBe(true);
+  });
+
+  it("lets a negated globstar re-include everything under it", () => {
+    const rules = rulesFrom("*.log\n!logs/**\n");
+    expect(isIgnored("logs/app.log", rules, false)).toBe(false);
+    expect(isIgnored("logs/deep/app.log", rules, false)).toBe(false);
+  });
+
+  it("only unignores the exact path a negation matches", () => {
+    const rules = rulesFrom("*.tmp\n!keep.tmp\n");
+    expect(isIgnored("a.tmp", rules, false)).toBe(true);
+    expect(isIgnored("keep.tmp", rules, false)).toBe(false);
+    expect(isIgnored("sub/keep.tmp", rules, false)).toBe(false);
+  });
+
   it("does not backtrack exponentially on repeated globstars", () => {
     const rules = rulesFrom(`${"**/".repeat(6)}x\n`);
     const path = `${"a/".repeat(56)}b`;

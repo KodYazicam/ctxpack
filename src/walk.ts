@@ -1,4 +1,12 @@
-import { readdirSync, statSync, readFileSync, realpathSync } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { join, extname, sep } from "node:path";
 import {
   compileGlob,
@@ -155,14 +163,16 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
     }
     if (!stat.isFile()) continue;
     let raw: Buffer;
+    let truncated: boolean;
     try {
-      raw = readFileSync(abs);
+      const capped = readCapped(abs, stat.size, context.maxBytes);
+      raw = capped.content;
+      truncated = capped.truncated;
     } catch {
       continue;
     }
     if (looksBinary(raw)) continue;
-    const truncated = raw.length > context.maxBytes;
-    const end = truncated ? utf8Boundary(raw, context.maxBytes) : raw.length;
+    const end = truncated ? utf8Boundary(raw, raw.length) : raw.length;
     context.files.push({
       path: rel,
       absPath: abs,
@@ -173,12 +183,50 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
   }
 }
 
-/** Largest offset <= max that does not split a UTF-8 sequence. */
-function utf8Boundary(buffer: Buffer, max: number): number {
-  if (buffer.length <= max) return buffer.length;
-  let end = max;
-  while (end > 0 && (buffer[end] & 0b1100_0000) === 0b1000_0000) end -= 1;
-  return end;
+/**
+ * Read at most `maxBytes` from disk. Truncating after `readFileSync` would
+ * allocate the whole file first, which can exhaust memory on huge inputs.
+ */
+function readCapped(
+  abs: string,
+  size: number,
+  maxBytes: number,
+): { content: Buffer; truncated: boolean } {
+  if (size <= maxBytes) {
+    const content = readFileSync(abs);
+    // Guard against a file that grew between stat and read.
+    if (content.length <= maxBytes) return { content, truncated: false };
+    return { content: content.subarray(0, maxBytes), truncated: true };
+  }
+  const fd = openSync(abs, "r");
+  try {
+    const buffer = Buffer.alloc(maxBytes);
+    let read = 0;
+    while (read < maxBytes) {
+      const n = readSync(fd, buffer, read, maxBytes - read, read);
+      if (n === 0) break;
+      read += n;
+    }
+    return { content: buffer.subarray(0, read), truncated: true };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Offset of the end of the last complete UTF-8 sequence at or before `end`. */
+function utf8Boundary(buffer: Buffer, end: number): number {
+  let lead = Math.min(end, buffer.length) - 1;
+  while (lead >= 0 && (buffer[lead] & 0b1100_0000) === 0b1000_0000) lead -= 1;
+  if (lead < 0) return 0;
+  return lead + utf8Length(buffer[lead]) <= end ? Math.min(end, buffer.length) : lead;
+}
+
+function utf8Length(lead: number): number {
+  if (lead < 0x80) return 1;
+  if ((lead & 0xe0) === 0xc0) return 2;
+  if ((lead & 0xf0) === 0xe0) return 3;
+  if ((lead & 0xf8) === 0xf0) return 4;
+  return 1;
 }
 
 function looksBinary(buf: Buffer): boolean {

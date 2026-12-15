@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `.gitignore` that is a directory, unreadable, or removed mid-walk no
+  longer crashes the pack; it contributes no rules.
 - `--ignore` globs now take precedence over nested `.gitignore` files, as
   documented, instead of being overridden by a nested negation.
 - A negated ignore rule (`!logs/`) no longer re-includes every file below the

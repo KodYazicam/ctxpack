@@ -65,6 +65,18 @@ describe("walkFiles truncation", () => {
   });
 });
 
+describe("walkFiles ignore files", () => {
+  it("skips a .gitignore that is a directory at the root and nested", () => {
+    const root = temp("ctxpack-ignore-dir-");
+    writeFileSync(join(root, "a.txt"), "inside\n");
+    mkdirSync(join(root, ".gitignore"));
+    mkdirSync(join(root, "pkg"));
+    mkdirSync(join(root, "pkg", ".gitignore"));
+    writeFileSync(join(root, "pkg", "b.txt"), "inside\n");
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["a.txt", "pkg/b.txt"]);
+  });
+});
+
 describe("walkFiles ignore precedence", () => {
   it("evaluates --ignore after nested .gitignore rules", () => {
     const root = temp("ctxpack-precedence-");

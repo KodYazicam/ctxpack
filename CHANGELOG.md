@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Oversized files are read up to `maxFileBytes` instead of being loaded into
   memory in full before truncation, so a huge unignored file cannot exhaust
   memory.
+- The CLI reports output and summary write failures with exit code 1 instead of
+  an uncaught stack trace.
 - The token budget now covers the rendered output (tree, headings, JSON
   punctuation), not just file bodies. The pack is trimmed until it fits instead
   of exceeding `--max-tokens`.

@@ -292,10 +292,14 @@ export function run(argv: string[]): number {
     }
   }
 
-  if (result.secrets.length && args.redact) {
+  // A secret in a file that the budget dropped is not in the output, so it
+  // must not show up in the "left in output" warning.
+  const keptPaths = new Set(result.files.map((file) => file.path));
+  const secretsInOutput = result.secrets.filter((hit) => keptPaths.has(hit.path));
+  if (secretsInOutput.length && args.redact) {
     console.error(`# redacted ${result.redactedCount} secret-like string(s)`);
-  } else if (result.secrets.length) {
-    console.error(`# warning: ${result.secrets.length} secret-like string(s) left in output`);
+  } else if (secretsInOutput.length) {
+    console.error(`# warning: ${secretsInOutput.length} secret-like string(s) left in output`);
   }
   return 0;
 }

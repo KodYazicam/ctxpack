@@ -766,6 +766,26 @@ describe("buildTree", () => {
     expect(tree).toContain("lib");
     expect(tree).toContain("a.ts");
   });
+
+  it("treats __proto__ and constructor as ordinary path segments", () => {
+    const prototypeKeys = Object.getOwnPropertyNames(Object.prototype);
+    const tree = buildTree([
+      "__proto__/polluted.txt",
+      "constructor/evil.txt",
+      "prototype/also.txt",
+      "hasOwnProperty/own.txt",
+    ]);
+    expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(prototypeKeys);
+    expect(Object.prototype).not.toHaveProperty("polluted.txt");
+    expect(Object.prototype).not.toHaveProperty("also.txt");
+    expect(Object).not.toHaveProperty("evil.txt");
+    expect(tree).toContain("__proto__");
+    expect(tree).toContain("polluted.txt");
+    expect(tree).toContain("constructor");
+    expect(tree).toContain("evil.txt");
+    expect(tree).toContain("hasOwnProperty");
+    expect(tree).toContain("own.txt");
+  });
 });
 
 describe("walkFiles include globs", () => {

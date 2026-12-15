@@ -69,14 +69,26 @@ function compileRule(raw: string, base: string): IgnoreRule {
   if (negated) pattern = pattern.slice(1);
   const directoryOnly = pattern.endsWith("/");
   if (directoryOnly) pattern = pattern.slice(0, -1);
-  const anchored = pattern.startsWith("/");
-  if (anchored) pattern = pattern.slice(1);
+  const leadingSlash = pattern.startsWith("/");
+  if (leadingSlash) pattern = pattern.slice(1);
+  // Git anchors a pattern that contains a separator anywhere but at the end
+  // (a trailing slash is only the directory marker). Patterns without one
+  // match at any depth.
+  const anchoredToRoot = leadingSlash || pattern.includes("/");
   if (base) {
     const prefix = base.endsWith("/") ? base : `${base}/`;
-    pattern = anchored || pattern.includes("/") ? `${prefix}${pattern}` : `**/${pattern}`;
+    pattern = anchoredToRoot ? `${prefix}${pattern}` : `${prefix}**/${pattern}`;
   }
-  const regex = globToRegExp(pattern, Boolean(base) || anchored);
+  const regex = globToRegExp(pattern, Boolean(base) || anchoredToRoot);
   return { negated, directoryOnly, pattern: raw, regex };
+}
+
+/**
+ * Compile a single gitignore-style glob (used by `--include`). Negation,
+ * directory markers, and anchoring follow the same rules as `.gitignore`.
+ */
+export function compileGlob(raw: string): RegExp {
+  return compileRule(raw, "").regex;
 }
 
 const GLOBSTAR_SLASH = "\u0000gss\u0000";
@@ -107,11 +119,24 @@ export function isIgnored(relPath: string, rules: IgnoreRule[], isDir: boolean):
   const normalized = relPath.split(sep).join("/");
   let ignored = false;
   for (const rule of rules) {
-    if (rule.regex.test(normalized) || (isDir && rule.regex.test(`${normalized}/`))) {
-      ignored = !rule.negated;
-    }
+    if (ruleMatches(rule, normalized, isDir)) ignored = !rule.negated;
   }
   return ignored;
+}
+
+/**
+ * A rule written as `name/` only applies to directories. A file that merely
+ * shares the name must be kept, while files *inside* such a directory still
+ * match through their ancestor components.
+ */
+function ruleMatches(rule: IgnoreRule, relPath: string, isDir: boolean): boolean {
+  if (!rule.directoryOnly) return rule.regex.test(relPath);
+  const parts = relPath.split("/").filter(Boolean);
+  const directoryParts = isDir ? parts : parts.slice(0, -1);
+  for (let i = 1; i <= directoryParts.length; i += 1) {
+    if (rule.regex.test(`${directoryParts.slice(0, i).join("/")}/`)) return true;
+  }
+  return false;
 }
 
 export function toRelative(root: string, abs: string): string {

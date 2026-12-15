@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -44,5 +44,32 @@ describe("gitignore glob compilation", () => {
   it("ignores oversized patterns", () => {
     const rules = rulesFrom(`${"a".repeat(1025)}\n`);
     expect(isIgnored("anything.txt", rules, false)).toBe(false);
+  });
+
+  it("anchors patterns that contain a slash, like git", () => {
+    const rules = rulesFrom("docs/*.md\n*.log\n");
+    expect(isIgnored("docs/a.md", rules, false)).toBe(true);
+    expect(isIgnored("pkg/docs/a.md", rules, false)).toBe(false);
+    expect(isIgnored("pkg/a.log", rules, false)).toBe(true);
+  });
+
+  it("applies directory-only rules to directories, not same-named files", () => {
+    const rules = rulesFrom("dist/\n");
+    expect(isIgnored("dist", rules, true)).toBe(true);
+    expect(isIgnored("dist", rules, false)).toBe(false);
+    expect(isIgnored("dist/app.js", rules, false)).toBe(true);
+    expect(isIgnored("pkg/dist/app.js", rules, false)).toBe(true);
+    expect(isIgnored("pkg/dist", rules, false)).toBe(false);
+    expect(isIgnored("pkg/dist", rules, true)).toBe(true);
+  });
+
+  it("keeps nested rules scoped to their own directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-"));
+    mkdirSync(join(dir, "pkg"));
+    writeFileSync(join(dir, "pkg", ".gitignore"), "generated.ts\n");
+    const nested = loadNestedIgnore(join(dir, "pkg"), "pkg");
+    expect(isIgnored("pkg/generated.ts", nested, false)).toBe(true);
+    expect(isIgnored("pkg/deep/generated.ts", nested, false)).toBe(true);
+    expect(isIgnored("other/generated.ts", nested, false)).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { packageVersion } from "./version.js";
 import {
+  diffContext,
   estimateTextTokens,
   packContext,
   packContextStats,
@@ -195,6 +196,58 @@ export function createMcpServer(): McpServer {
         return {
           content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
           structuredContent: output,
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  const snapshotSide = z.object({
+    root: z.string(),
+    files: z.number().int(),
+    tokens: z.number().int(),
+  });
+  const fileChange = z.object({
+    path: z.string(),
+    status: z.enum(["added", "removed", "changed"]),
+    beforeTokens: z.number().int().optional(),
+    afterTokens: z.number().int().optional(),
+  });
+
+  server.registerTool(
+    "diff_context",
+    {
+      title: "Diff context snapshots",
+      description:
+        "Compare two context snapshots and report added, removed, and changed files plus the token delta. " +
+        "Each side is a local directory (packed with the default options) or a JSON pack written by `ctxpack --format json`. " +
+        "Use this after editing a repository or between two saved packs. Runs locally; no network access.",
+      inputSchema: z.object({
+        before: z.string().min(1).describe("Baseline directory or JSON pack."),
+        after: z
+          .string()
+          .min(1)
+          .describe("Directory or JSON pack to compare against the baseline."),
+      }),
+      outputSchema: z.object({
+        before: snapshotSide,
+        after: snapshotSide,
+        fileDelta: z.number().int(),
+        tokenDelta: z.number().int(),
+        added: z.array(fileChange),
+        removed: z.array(fileChange),
+        changed: z.array(fileChange),
+        unchanged: z.number().int(),
+      }),
+      annotations: READ_ONLY,
+    },
+    async (input) => {
+      try {
+        const output = diffContext(input);
+        return {
+          content: [{ type: "text", text: output.report }],
+          structuredContent: { ...output.diff },
         };
       } catch (error) {
         return errorResult(error);

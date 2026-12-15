@@ -47,6 +47,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [Install](#install)
 - [Quick start](#quick-start)
 - [MCP server for AI agents](#mcp-server-for-ai-agents)
+- [GitHub Action](#github-action)
 - [CLI reference](#cli-reference)
 - [What is included / skipped](#what-is-included--skipped)
 - [Gitignore, nested rules, and symlinks](#gitignore-nested-rules-and-symlinks)
@@ -170,6 +171,42 @@ claude mcp add ctxpack -- npx -y @kodyazicam/ctxpack mcp
 
 The MCP command is optional: normal CLI and library use does not load the SDK. The MCP dependencies are installed by default; if you install with `--omit=optional`, install them explicitly with `npm install @modelcontextprotocol/server zod`.
 
+## GitHub Action
+
+The repository ships a composite action, so a workflow can build a context artifact in one step:
+
+```yaml
+- uses: actions/checkout@v7
+- uses: KodYazicam/ctxpack@main
+  id: ctx
+  with:
+    path: .
+    out: ctxpack.md
+    max-tokens: 60000
+    include: |
+      src/**
+      README.md
+    ignore: "**/*.test.ts"
+- uses: actions/upload-artifact@v4
+  with:
+    name: ctxpack-context
+    path: ctxpack.md
+```
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `path` | `.` | Directory to pack |
+| `out` | `ctxpack.md` | Output file |
+| `max-tokens` | `80000` | Rendered token budget |
+| `format` | `markdown` | `markdown`, `xml`, or `json` |
+| `include` / `ignore` | empty | Comma- or newline-separated globs |
+| `max-file-bytes` | CLI default | Per-file truncation limit |
+| `redact` / `tree` | `true` | Toggle redaction or the tree |
+| `summary` | empty | Optional JSON summary path |
+| `version` | `latest` | `@kodyazicam/ctxpack` version to run; pin it for reproducible workflows |
+
+Outputs: `tokens`, `files`, and `summary`.
+
 ## CLI reference
 
 ```text
@@ -229,7 +266,7 @@ Symlinks are followed only when their real path stays inside the requested root;
 
 ## Token budget
 
-Tokens are an **estimate** (cl100k-ish heuristic). If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
+Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII source at roughly four characters per token and gives non-English text a higher per-character cost (CJK the highest), so Turkish, Cyrillic, Arabic, or Japanese files are not silently under-budgeted. If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
 
 Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops.
 

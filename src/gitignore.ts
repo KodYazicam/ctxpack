@@ -223,6 +223,23 @@ type GlobToken =
   | { kind: "question" }
   | { kind: "class"; negated: boolean; ranges: Array<[number, number]> };
 
+// POSIX classes git's wildmatch accepts inside [...]. Ranges are ASCII: the
+// common case in ignore files, and stable across locales.
+const POSIX_CLASSES: Record<string, Array<[number, number]>> = {
+  alnum: [[48, 57], [65, 90], [97, 122]],
+  alpha: [[65, 90], [97, 122]],
+  blank: [[9, 9], [32, 32]],
+  cntrl: [[0, 31], [127, 127]],
+  digit: [[48, 57]],
+  graph: [[33, 126]],
+  lower: [[97, 122]],
+  print: [[32, 126]],
+  punct: [[33, 47], [58, 64], [91, 96], [123, 126]],
+  space: [[9, 13], [32, 32]],
+  upper: [[65, 90]],
+  xdigit: [[48, 57], [65, 70], [97, 102]],
+};
+
 function tokenize(pattern: string): GlobToken[] {
   const tokens: GlobToken[] = [];
   for (let i = 0; i < pattern.length; ) {
@@ -280,6 +297,18 @@ function parseClass(
     if (ch === "\\" && i < pattern.length) {
       ch = pattern[i];
       i += 1;
+    }
+    // [[:alpha:]]: expand a POSIX class into ranges and keep the outer loop
+    // looking at the final ']' that closes the bracket expression.
+    if (ch === "[" && pattern[i] === ":") {
+      const end = pattern.indexOf(":]", i + 1);
+      const posix = end === -1 ? undefined : POSIX_CLASSES[pattern.slice(i + 1, end)];
+      if (posix) {
+        ranges.push(...posix);
+        i = end + 2;
+        first = false;
+        continue;
+      }
     }
     first = false;
     const code = ch.charCodeAt(0);

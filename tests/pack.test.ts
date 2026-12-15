@@ -808,6 +808,11 @@ describe("walkFiles include globs", () => {
 describe("examples/demo", () => {
   it("packs the documented fixture deterministically", () => {
     const demo = fileURLToPath(new URL("../examples/demo", import.meta.url));
+    // The fixture itself must keep the files the demo claims to demonstrate,
+    // even though they are ignored (they are committed with `git add -f`).
+    for (const path of ["dist/bundle.js", "debug.log", "src/types.generated.ts"]) {
+      expect(existsSync(join(demo, path))).toBe(true);
+    }
     const root = join(mkdtempSync(join(tmpdir(), "ctxpack-demo-")), "demo");
     // Copy outside the repository so the enclosing project's own ignore
     // rules cannot change what the fixture demonstrates.

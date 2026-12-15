@@ -3,6 +3,8 @@ import { join, relative, sep } from "node:path";
 
 export interface IgnoreSegment {
   globstar: boolean;
+  /** A globstar that must consume at least one path component (`**\/`). */
+  minOne?: boolean;
   match: (part: string) => boolean;
 }
 
@@ -145,33 +147,16 @@ function compileRule(rawLine: string, base: string): IgnoreRule | null {
     if (line === "") return null;
   }
 
-  // Split on unescaped slashes. A backslash escapes the next character so
-  // \! / \# / \* stay literal, while \/ behaves like a separator (a path
-  // component can never contain a slash).
-  const rawSegments: string[] = [];
-  let current = "";
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (ch === "\\" && i + 1 < line.length) {
-      if (line[i + 1] === "/") {
-        rawSegments.push(current);
-        current = "";
-        anchored = true;
-      } else {
-        current += ch + line[i + 1];
-      }
-      i += 1;
-      continue;
-    }
-    if (ch === "/") {
-      rawSegments.push(current);
-      current = "";
-      anchored = true;
-      continue;
-    }
-    current += ch;
-  }
-  rawSegments.push(current);
+  // Git decides anchoring with a plain "does the pattern contain a slash"
+  // check, even when that slash sits inside a bracket expression.
+  if (line.includes("/")) anchored = true;
+
+  // Split on unescaped slashes outside bracket expressions. A backslash
+  // escapes the next character so \! / \# / \* stay literal, while \/ behaves
+  // like a separator (a path component can never contain a slash). A slash
+  // inside `[...]` is a class member, not a separator: `[a/b].txt` matches
+  // `a.txt`, exactly like git's wildmatch.
+  const rawSegments = splitPatternSegments(line);
 
   const baseSegments = base
     ? base
@@ -179,7 +164,12 @@ function compileRule(rawLine: string, base: string): IgnoreRule | null {
         .filter(Boolean)
         .map(literalSegment)
     : [];
-  const compiled = rawSegments.map(compileSegment);
+  const compiled = rawSegments.map((segment, index) => {
+    // `**\/` is not the zero-directory globstar `**/`: the escaped separator
+    // still has to match a real slash, so at least one component is consumed.
+    const minOne = index + 1 < rawSegments.length && rawSegments[index + 1].escapedBefore;
+    return compileSegment(segment.text, minOne);
+  });
   // An unanchored pattern behaves as if it were prefixed with `**/`: it may
   // match at any depth below the .gitignore that declared it.
   const segments = anchored
@@ -193,10 +183,58 @@ function literalSegment(part: string): IgnoreSegment {
   return { globstar: false, match: (candidate) => candidate === part };
 }
 
-function compileSegment(raw: string): IgnoreSegment {
+/**
+ * Split a pattern on slashes that act as separators. A backslash escapes the
+ * next character, but `\/` is still a separator: git's wildmatch matches it as
+ * a literal slash and no path component can contain one. `escapedBefore`
+ * records that the separator before a segment was escaped, which matters for
+ * globstar semantics (`**\/` cannot match zero components). A slash inside a
+ * bracket expression is a class member (`[a/b].txt` matches `a.txt`), so a
+ * bracket is copied whole and never split; an unterminated `[` is literal,
+ * exactly as [parseClass] treats it.
+ */
+function splitPatternSegments(line: string): Array<{ text: string; escapedBefore: boolean }> {
+  const segments: Array<{ text: string; escapedBefore: boolean }> = [];
+  let current = "";
+  let escapedBefore = false;
+  const push = (escaped: boolean): void => {
+    segments.push({ text: current, escapedBefore });
+    current = "";
+    escapedBefore = escaped;
+  };
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === "\\" && i + 1 < line.length) {
+      if (line[i + 1] === "/") {
+        push(true);
+      } else {
+        current += ch + line[i + 1];
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === "[") {
+      const parsed = parseClass(line, i);
+      if (parsed) {
+        current += line.slice(i, parsed.next);
+        i = parsed.next - 1;
+        continue;
+      }
+    }
+    if (ch === "/") {
+      push(false);
+      continue;
+    }
+    current += ch;
+  }
+  segments.push({ text: current, escapedBefore });
+  return segments;
+}
+
+function compileSegment(raw: string, minOne = false): IgnoreSegment {
   // `**` is a globstar only when it is a whole path segment. Inside a
   // segment (`a**b`) consecutive asterisks collapse to a regular `*`.
-  if (raw === "**") return GLOBSTAR;
+  if (raw === "**") return minOne ? { ...GLOBSTAR, minOne: true } : GLOBSTAR;
   const tokens = tokenize(raw);
   return { globstar: false, match: (part) => matchTokens(tokens, part) };
 }
@@ -394,8 +432,8 @@ function matchesRule(
   const parts = relPath.split("/").filter(Boolean);
   const lastIsGlobstar =
     rule.segments.length > 0 && rule.segments[rule.segments.length - 1].globstar;
-  // A trailing /** is special: git matches a directory with it but not a file
-  // that merely shares the directory's name.
+  // A trailing /** is handled after the fixed segments: it must consume at
+  // least one component and never matches the directory itself.
   const count = lastIsGlobstar ? rule.segments.length - 1 : rule.segments.length;
   let reachable = new Array<boolean>(parts.length + 1).fill(false);
   reachable[0] = true;
@@ -406,8 +444,10 @@ function matchesRule(
     if (segment.globstar) {
       let any = false;
       for (let k = 0; k <= parts.length; k += 1) {
+        // minOne: next[k] only from reachable[j] with j < k, so the globstar
+        // consumes at least one component.
+        next[k] = segment.minOne ? any : any || reachable[k];
         if (reachable[k]) any = true;
-        next[k] = any;
       }
     } else {
       for (let k = 0; k < parts.length; k += 1) {
@@ -419,19 +459,29 @@ function matchesRule(
   }
 
   if (lastIsGlobstar) {
+    // A trailing /** is matched separately: the globstar may consume zero
+    // components, but a directory-only rule (`a/**/`, `**/`) needs at least
+    // one, and the match must end on a directory: `a/**/` ignores `a/b/` but
+    // not `a` or the file `a/b.txt`.
+    let earliest = -1;
     for (let k = 0; k <= parts.length; k += 1) {
-      if (!reachable[k]) continue;
-      // The globstar consumes the remainder, so a prefix match counts. A
-      // negated rule does not match the directory itself: git only unignores
-      // what the pattern covers, and `!foo/**` does not cover `foo`.
+      if (reachable[k]) {
+        earliest = k;
+        break;
+      }
+    }
+    for (let k = earliest; earliest !== -1 && k <= parts.length; k += 1) {
       if (k < parts.length) {
-        // A directory-only rule never matches a file, even when the globstar
-        // consumed the file's name: git keeps `foo/a.txt` for `foo/**/`. The
-        // one-shot prefix query keeps the old answer, like `git check-ignore`.
-        if (!rule.directoryOnly || isDir || allowPrefix) return true;
+        if (!rule.directoryOnly || k > earliest) return true;
         continue;
       }
-      if (allowPrefix && !rule.negated && isDir) return true;
+      if (rule.directoryOnly) {
+        if (k > earliest && isDir) return true;
+        continue;
+      }
+      // A trailing /** matches everything *inside* the directory, not the
+      // directory itself: `git check-ignore abc` is a miss for `abc/**`.
+      // `abc/f.txt` still matches because the globstar consumes a component.
     }
     return false;
   }

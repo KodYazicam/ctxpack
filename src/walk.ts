@@ -57,6 +57,12 @@ export interface WalkOptions {
    * cannot bring them back.
    */
   skipPaths?: string[];
+  /**
+   * Exact relative paths to keep, e.g. the files changed since a git ref.
+   * Unlike `include`, these are literal paths, so a filename containing `[`
+   * or `*` is matched as-is. An empty array keeps nothing.
+   */
+  onlyPaths?: string[];
 }
 
 export interface FileEntry {
@@ -74,6 +80,7 @@ interface WalkContext {
   includeRules: IgnoreRule[] | undefined;
   extraRules: IgnoreRule[];
   skipPaths: Set<string>;
+  onlyPaths: Set<string> | undefined;
   files: FileEntry[];
   seen: Set<string>;
 }
@@ -105,6 +112,9 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     includeRules,
     extraRules,
     skipPaths: new Set((options.skipPaths ?? []).map((path) => resolve(path))),
+    onlyPaths: options.onlyPaths
+      ? new Set(options.onlyPaths.map((path) => path.replace(/\\/g, "/").replace(/^\.\//, "")))
+      : undefined,
     files: [],
     seen: new Set(),
   };
@@ -175,6 +185,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
       }
       if (!isWithin(context.rootReal, target)) continue;
     }
+    if (context.onlyPaths && !context.onlyPaths.has(rel)) continue;
     if (context.includeRules && !isIncluded(rel, context.includeRules)) continue;
     if (BINARY_EXT.has(extname(entry.name).toLowerCase())) continue;
     let stat;

@@ -100,10 +100,15 @@ runs:
               ;;
           esac
         }
-        if [[ "$(bool_input redact "$INPUT_REDACT")" == "false" ]]; then
+        # Assign first: an invalid value must fail the step. Inside `[[ "$(…)" ]]`
+        # the exit status of the substitution is discarded, so `set -e` would
+        # never see it and the action would silently continue.
+        redact="$(bool_input redact "$INPUT_REDACT")"
+        tree="$(bool_input tree "$INPUT_TREE")"
+        if [[ "$redact" == "false" ]]; then
           args+=(--no-redact)
         fi
-        if [[ "$(bool_input tree "$INPUT_TREE")" == "false" ]]; then
+        if [[ "$tree" == "false" ]]; then
           args+=(--no-tree)
         fi
         if [[ -n "$INPUT_MAX_FILE_BYTES" ]]; then

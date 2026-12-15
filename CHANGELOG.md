@@ -126,6 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The walker resolves directory real paths incrementally instead of calling `realpathSync` for every directory, and checks the directory listing instead of an `existsSync` per `.gitignore`. Walking a 1000-level tree dropped from minutes to seconds; symlink resolution and loop detection are unchanged.
 - Documented a monorepo include/exclude example and covered it with a test.
 - `--include` now shares `.gitignore` glob semantics with `--ignore` (`*.ts`
   matches at any depth, a pattern containing `/` is anchored, `?` works).

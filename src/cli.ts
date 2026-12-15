@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { pack, type OutputFormat } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
+import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -18,10 +19,15 @@ secret-like strings. Nothing is uploaded. There is no API key.
 Usage:
   ctxpack [dir] [options]
   ctxpack mcp
+  ctxpack diff <before> <after> [--json]
 
 MCP:
   ctxpack mcp starts a stdio Model Context Protocol server for AI agents.
   Tools: pack_context, estimate_tokens, scan_secrets.
+
+Diff:
+  ctxpack diff compares two directories or JSON packs: added, removed, and
+  changed files plus the token delta. --json prints the structured result.
 
 Options:
   -o, --out <file>         Write to file instead of stdout
@@ -93,6 +99,26 @@ Example client configuration:
   }
 
 Runs locally. No network access, no API key, and no telemetry.
+`.trim();
+}
+
+function diffHelp(): string {
+  return `
+ctxpack diff — compare two context snapshots
+
+Usage:
+  ctxpack diff <before> <after> [--json]
+
+Each side is either a directory (packed in memory with the default options)
+or a JSON pack written by \`ctxpack --format json\`.
+
+Output:
+  before / after / delta lines, then added, removed, and changed files
+  (a file is changed when its packed content differs). --json prints the
+  structured result instead.
+
+Exit codes: 0 when the comparison succeeded, even when files differ;
+1 for bad arguments or unreadable inputs.
 `.trim();
 }
 
@@ -223,7 +249,41 @@ function parseArgs(argv: string[]): Args {
   return args;
 }
 
+function runDiff(argv: string[]): number {
+  let json = false;
+  const paths: string[] = [];
+  for (const token of argv) {
+    if (token === "-h" || token === "--help") {
+      console.log(diffHelp());
+      return 0;
+    }
+    if (token === "--json") {
+      json = true;
+    } else if (token.startsWith("-")) {
+      console.error(`Unknown option: ${token}`);
+      return 1;
+    } else {
+      paths.push(token);
+    }
+  }
+  if (paths.length !== 2) {
+    console.error("diff requires exactly two paths: ctxpack diff <before> <after>");
+    return 1;
+  }
+  try {
+    const diff = diffSnapshots(readSnapshot(resolve(paths[0])), readSnapshot(resolve(paths[1])));
+    process.stdout.write(json ? `${JSON.stringify(diff, null, 2)}\n` : formatDiff(diff));
+    return 0;
+  } catch (error) {
+    console.error(`ctxpack diff: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
 export function run(argv: string[]): number {
+  if (argv[0] === "diff") {
+    return runDiff(argv.slice(1));
+  }
   if (argv[0] === "mcp") {
     const rest = argv.slice(1);
     if (rest.includes("-h") || rest.includes("--help")) {

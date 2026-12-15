@@ -84,8 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `\#notes.md`, `\*literal.txt`, and escaped trailing spaces match literally
   instead of being read as negation, a comment, or a wildcard. A UTF-8 BOM at
   the start of a `.gitignore` is stripped.
-- A trailing `/**` no longer hides a *file* that shares the directory's name;
-  it still matches the directory and everything inside it.
+- A trailing `/**` no longer hides a *file* that shares the directory's name; the directory's contents are still covered.
 - Oversized files are read up to `maxFileBytes` instead of being loaded into
   memory in full before truncation, so a huge unignored file cannot exhaust
   memory.

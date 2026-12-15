@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The walker visits directory entries in sorted order, with real entries before symlinks, so a directory reachable both directly and through a symlink is always packed once, under its real path, instead of an OS-dependent one.
 - The `--out` and `--summary` files are no longer packed into the output when
   they already exist inside the packed root. Re-running
   `ctxpack . -o prompt.md` used to nest the previous pack into itself on every

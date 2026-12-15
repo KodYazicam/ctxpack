@@ -118,7 +118,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     files: [],
     seen: new Set(),
   };
-  visit(root, rules, context);
+  visit(root, rules, context, rootReal);
   context.files.sort((a, b) => a.path.localeCompare(b.path));
   return context.files;
 }
@@ -129,18 +129,15 @@ function isWithin(root: string, target: string): boolean {
   return target.startsWith(prefix);
 }
 
-function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
-  let real: string;
-  try {
-    real = realpathSync(dir);
-  } catch {
-    return;
-  }
-  // A directory symlink may point outside the requested root or back into a
-  // directory we already walked; skip both.
-  if (!isWithin(context.rootReal, real)) return;
-  if (context.seen.has(real)) return;
-  context.seen.add(real);
+function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: string): void {
+  // `dirReal` is resolved incrementally by the caller: a real directory can
+  // only append its name to the parent's real path, so the walk no longer
+  // calls realpathSync (O(depth) syscalls) for every directory. Only symlinks
+  // are resolved, and they are rare. A symlink may still point outside the
+  // requested root or back into a directory we already walked; skip both.
+  if (!isWithin(context.rootReal, dirReal)) return;
+  if (context.seen.has(dirReal)) return;
+  context.seen.add(dirReal);
 
   let entries;
   try {
@@ -151,7 +148,10 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
 
   const relDir = toRelative(context.root, dir);
   // The root .gitignore is already part of `rules`; do not load it twice.
-  const nested = relDir === "." ? [] : loadNestedIgnore(dir, relDir);
+  // Checking the already-read directory listing avoids an existsSync (a full
+  // path resolution) for every directory.
+  const hasNestedIgnore = entries.some((entry) => entry.name === ".gitignore");
+  const nested = relDir === "." || !hasNestedIgnore ? [] : loadNestedIgnore(dir, relDir);
   // `--ignore` comes after nested rules so it keeps the documented last word.
   const localRules = [...rules, ...nested, ...context.extraRules];
 
@@ -183,7 +183,17 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
     }
     if (isExcluded(rel, localRules, isDir)) continue;
     if (isDir) {
-      visit(abs, localRules, context);
+      if (symlink) {
+        let target: string;
+        try {
+          target = realpathSync(abs);
+        } catch {
+          continue; // dangling link
+        }
+        visit(abs, localRules, context, target);
+      } else {
+        visit(abs, localRules, context, join(dirReal, entry.name));
+      }
       continue;
     }
     if (symlink) {

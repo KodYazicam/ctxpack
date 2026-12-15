@@ -9,11 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--max-file-bytes <n>` on the CLI, matching the MCP tool and library option.
 - Secret patterns for GitLab personal access tokens (`glpat-`), Hugging Face
   tokens (`hf_`), and SendGrid keys (`SG.`).
 
 ### Fixed
 
+- The token budget now covers the rendered output (tree, headings, JSON
+  punctuation), not just file bodies. The pack is trimmed until it fits instead
+  of exceeding `--max-tokens`.
+- `--dry-run` no longer writes the `--summary` file.
+- Options that require a value (`-o`, `-m`, `-f`, `--ignore`, `--include`,
+  `--summary`, `--max-file-bytes`) fail with a clear message instead of being
+  silently accepted.
+- A missing or non-directory root fails with exit code 1 instead of producing an
+  empty pack; the library throws.
+- XML output strips characters that are invalid in XML 1.0.
 - Symlinked files and directories are only followed when their real path stays
   inside the requested root. A link can no longer pull files from outside the
   tree into the pack.

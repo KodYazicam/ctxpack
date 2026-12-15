@@ -51,6 +51,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [CLI reference](#cli-reference)
 - [What is included / skipped](#what-is-included--skipped)
 - [Gitignore, nested rules, and symlinks](#gitignore-nested-rules-and-symlinks)
+- [Packing only what changed](#packing-only-what-changed)
 - [Token budget](#token-budget)
 - [Secret redaction](#secret-redaction)
 - [Markdown fences](#markdown-fences)
@@ -146,7 +147,7 @@ The server exposes three local-only tools:
 
 | Tool | What it does |
 | --- | --- |
-| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, and `maxFileBytes`. |
+| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
 | `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. |
 
@@ -223,6 +224,9 @@ ctxpack mcp
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --changed            Only pack files changed since HEAD
+      --since <ref>        Only pack files changed since a git ref
+      --staged             Only pack staged files (combine with --since)
       --dry-run            Print keep/drop to stderr; write nothing
       --verbose            List every kept and dropped path
       --summary <file>     Write a JSON stats summary (files, tokens, redaction)
@@ -265,6 +269,21 @@ Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 Rules follow git's own semantics: a pattern without a slash (`*.log`) matches at any depth, a pattern with a slash (`docs/*.md`) is anchored to the `.gitignore` that contains it, and nested files only apply below their directory. Directory-only rules (`node_modules/`) skip the directory and everything inside it, but keep a *file* that happens to share the name. Negations (`!.env.example`) work. A `**` is a globstar only as a whole path segment (`a/**/b`, `**/x`); inside a segment (`a**b`) it is a regular `*` that does not cross `/`. Backslash escapes are honoured (`\!important.txt`, `\#notes.md`, `\*literal.txt`, and trailing `\ `), and `[...]` character classes match one character. Matching is done with a bounded dynamic program, not a backtracking regex, so a hostile `.gitignore` cannot stall a pack.
 
 Symlinks are followed only when their real path stays inside the requested root; loops, dangling links, and links that escape the root are skipped, so a malicious or accidental link farm cannot hang or widen the walker.
+
+## Packing only what changed
+
+Git-aware filters narrow the walk to a diff, which is what you want when a model reviews a pull request:
+
+```bash
+# everything changed on this branch
+ctxpack . --since origin/main -o review.md
+# working tree vs HEAD
+ctxpack . --changed --verbose
+# only what is in the index
+ctxpack . --staged --format json
+```
+
+`--since <ref>` compares the working tree to any git ref and includes untracked, non-ignored files (new files matter most in a review). `--changed` is shorthand for `--since HEAD`. `--staged` compares the index instead, and can be combined with `--since` to compare the index to a ref. The diff is scoped to the packed directory, so packing one app inside a monorepo works. Ignore rules still apply, and `--include` / `--ignore` compose with the changed set. This shells out to the `git` binary; a root outside a repository or an unknown ref exits `1` with a clear message.
 
 ## Token budget
 
@@ -341,6 +360,7 @@ result.redactedCount;
 | `estimateTokens(text)` | Fast cl100k-ish estimate |
 | `findSecrets(text)` / `redactSecrets(text)` | Secret scan |
 | `walkFiles(options)` | Gitignore-aware walker |
+| `changedFiles(options)` | Paths changed since a git ref (for `onlyPaths`) |
 | `runCli(argv)` | Same as the binary |
 | `packageVersion()` | Version from package.json |
 | `createMcpServer()` | Build the MCP server without starting a transport (`@kodyazicam/ctxpack/mcp`) |

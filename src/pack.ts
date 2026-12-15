@@ -16,6 +16,8 @@ export interface PackOptions {
   maxFileBytes?: number;
   /** Absolute paths that must never be packed (e.g. the CLI's own output). */
   skipPaths?: string[];
+  /** Exact relative paths to keep (e.g. files changed since a git ref). */
+  onlyPaths?: string[];
 }
 
 export interface PackedFile {
@@ -76,6 +78,7 @@ export function pack(options: PackOptions): PackResult {
     include: options.include,
     maxFileBytes: options.maxFileBytes,
     skipPaths: options.skipPaths,
+    onlyPaths: options.onlyPaths,
   });
 
   const secrets: Array<SecretHit & { path: string }> = [];

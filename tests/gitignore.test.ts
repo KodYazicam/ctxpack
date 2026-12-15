@@ -195,4 +195,18 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isExcluded("foo/important.tmp", globstar, false)).toBe(false);
     expect(isExcluded("foo/other.tmp", globstar, false)).toBe(true);
   });
+
+  it("never matches a file with a directory-only globstar", () => {
+    const fooOnly = rulesFrom("foo/**/\n");
+    expect(isExcluded("foo", fooOnly, true)).toBe(false);
+    expect(isExcluded("foo/sub", fooOnly, true)).toBe(true);
+    expect(isExcluded("foo/a.txt", fooOnly, false)).toBe(false);
+    expect(isExcluded("foo/sub/a.txt", fooOnly, false)).toBe(false);
+    // The one-shot query keeps git check-ignore's prefix answer.
+    expect(isIgnored("foo/sub/a.txt", fooOnly, false)).toBe(true);
+
+    const anyDir = rulesFrom("**/\n");
+    expect(isExcluded("a.txt", anyDir, false)).toBe(false);
+    expect(isExcluded("dir", anyDir, true)).toBe(true);
+  });
 });

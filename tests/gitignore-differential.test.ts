@@ -51,6 +51,21 @@ const CASES: Case[] = [
     patterns: ["a/**/gen/", "!a/keep/gen/"],
     files: ["a/gen/x.js", "a/x/gen/y.js", "a/keep/gen/z.js", "b/gen/w.js"],
   },
+  {
+    name: "a directory-only globstar does not match files",
+    patterns: ["foo/**/"],
+    files: ["foo/a.txt", "foo/sub/b.txt", "top.txt"],
+  },
+  {
+    name: "a directory-only globstar at the root does not match root files",
+    patterns: ["**/"],
+    files: ["a.txt", "dir/b.txt"],
+  },
+  {
+    name: "a negation cannot re-include .git",
+    patterns: ["!**"],
+    files: ["a.txt"],
+  },
 ];
 
 function gitIgnoredAwareFiles(root: string): string[] {

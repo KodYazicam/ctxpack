@@ -64,7 +64,7 @@ interface WalkContext {
   root: string;
   rootReal: string;
   maxBytes: number;
-  include: RegExp[] | undefined;
+  include: Array<(path: string) => boolean> | undefined;
   files: FileEntry[];
   seen: Set<string>;
 }
@@ -153,7 +153,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
       }
       if (!isWithin(context.rootReal, target)) continue;
     }
-    if (context.include && !context.include.some((regex) => regex.test(rel))) continue;
+    if (context.include && !context.include.some((matches) => matches(rel))) continue;
     if (BINARY_EXT.has(extname(entry.name).toLowerCase())) continue;
     let stat;
     try {

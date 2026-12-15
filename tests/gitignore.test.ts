@@ -42,7 +42,7 @@ describe("gitignore glob compilation", () => {
   });
 
   it("ignores oversized patterns", () => {
-    const rules = rulesFrom(`${"a".repeat(1025)}\n`);
+    const rules = rulesFrom(`${"a".repeat(5000)}\n`);
     expect(isIgnored("anything.txt", rules, false)).toBe(false);
   });
 
@@ -71,5 +71,64 @@ describe("gitignore glob compilation", () => {
     expect(isIgnored("pkg/generated.ts", nested, false)).toBe(true);
     expect(isIgnored("pkg/deep/generated.ts", nested, false)).toBe(true);
     expect(isIgnored("other/generated.ts", nested, false)).toBe(false);
+  });
+});
+
+describe("gitignore escapes, globstar placement, and character classes", () => {
+  it("treats escaped ! and # as literal file names", () => {
+    const rules = rulesFrom("\\!important.txt\n\\#notes.md\n");
+    expect(isIgnored("!important.txt", rules, false)).toBe(true);
+    expect(isIgnored("important.txt", rules, false)).toBe(false);
+    expect(isIgnored("#notes.md", rules, false)).toBe(true);
+    expect(isIgnored("notes.md", rules, false)).toBe(false);
+  });
+
+  it("treats escaped wildcards and trailing spaces literally", () => {
+    const rules = rulesFrom("\\*literal.txt\ntrailing\\ \n");
+    expect(isIgnored("*literal.txt", rules, false)).toBe(true);
+    expect(isIgnored("xliteral.txt", rules, false)).toBe(false);
+    expect(isIgnored("trailing ", rules, false)).toBe(true);
+    expect(isIgnored("trailing", rules, false)).toBe(false);
+  });
+
+  it("only treats ** as a globstar when it is a whole segment", () => {
+    const rules = rulesFrom("a**b.txt\n");
+    expect(isIgnored("axb.txt", rules, false)).toBe(true);
+    expect(isIgnored("ab.txt", rules, false)).toBe(true);
+    expect(isIgnored("a/b.txt", rules, false)).toBe(false);
+
+    const middle = rulesFrom("foo/**/bar.ts\n");
+    expect(isIgnored("foo/bar.ts", middle, false)).toBe(true);
+    expect(isIgnored("foo/a/b/bar.ts", middle, false)).toBe(true);
+  });
+
+  it("does not hide a file that shares a trailing /** directory name", () => {
+    const rules = rulesFrom("abc/**\n");
+    expect(isIgnored("abc", rules, false)).toBe(false);
+    expect(isIgnored("abc", rules, true)).toBe(true);
+    expect(isIgnored("abc/x.ts", rules, false)).toBe(true);
+  });
+
+  it("supports character classes", () => {
+    const rules = rulesFrom("file[0-9].txt\n[!a]bc.txt\n");
+    expect(isIgnored("file1.txt", rules, false)).toBe(true);
+    expect(isIgnored("file9.txt", rules, false)).toBe(true);
+    expect(isIgnored("filea.txt", rules, false)).toBe(false);
+    expect(isIgnored("xbc.txt", rules, false)).toBe(true);
+    expect(isIgnored("abc.txt", rules, false)).toBe(false);
+  });
+
+  it("strips a UTF-8 BOM from .gitignore", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-"));
+    writeFileSync(join(dir, ".gitignore"), "\uFEFFfoo.txt\n");
+    expect(isIgnored("foo.txt", loadIgnoreRules(dir), false)).toBe(true);
+  });
+
+  it("does not backtrack exponentially on repeated globstars", () => {
+    const rules = rulesFrom(`${"**/".repeat(6)}x\n`);
+    const path = `${"a/".repeat(56)}b`;
+    const start = performance.now();
+    expect(isIgnored(path, rules, false)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

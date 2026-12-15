@@ -52,6 +52,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [What is included / skipped](#what-is-included--skipped)
 - [Gitignore, nested rules, and symlinks](#gitignore-nested-rules-and-symlinks)
 - [Packing only what changed](#packing-only-what-changed)
+- [Configuration file](#configuration-file)
 - [Token budget](#token-budget)
 - [Secret redaction](#secret-redaction)
 - [Markdown fences](#markdown-fences)
@@ -219,11 +220,16 @@ ctxpack mcp
   -o, --out <file>         Write to file (default: stdout)
   -m, --max-tokens <n>     Token budget of the rendered output (default: 80000)
   -f, --format <fmt>       markdown | xml | json  (default: markdown)
+      --redact             Redact secrets (default)
       --no-redact          Keep secret-like strings (not recommended)
+      --tree               Include the repository tree (default)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --config <file>      Load options from a JSON config
+                           (default: ctxpack.config.json in [dir])
+      --no-config          Ignore the config file
       --changed            Only pack files changed since HEAD
       --since <ref>        Only pack files changed since a git ref
       --staged             Only pack staged files (combine with --since)
@@ -284,6 +290,29 @@ ctxpack . --staged --format json
 ```
 
 `--since <ref>` compares the working tree to any git ref and includes untracked, non-ignored files (new files matter most in a review). `--changed` is shorthand for `--since HEAD`. `--staged` compares the index instead, and can be combined with `--since` to compare the index to a ref. The diff is scoped to the packed directory, so packing one app inside a monorepo works. Ignore rules still apply, and `--include` / `--ignore` compose with the changed set. This shells out to the `git` binary; a root outside a repository or an unknown ref exits `1` with a clear message.
+
+## Configuration file
+
+Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automatically:
+
+```json
+{
+  "maxTokens": 40000,
+  "format": "xml",
+  "out": "context.xml",
+  "tree": false,
+  "include": ["src/**", "README.md"],
+  "ignore": ["**/*.test.ts"],
+  "maxFileBytes": 100000
+}
+```
+
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `include`, `ignore`, `maxFileBytes`.
+
+- CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
+- `out` and `summary` from the config are resolved relative to the config file, not the current directory.
+- Use `--config <file>` for a different file, or `--no-config` to ignore it.
+- The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message.
 
 ## Token budget
 

@@ -3,6 +3,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pack, type OutputFormat } from "./pack.js";
 import { changedFiles } from "./git.js";
+import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -26,11 +27,16 @@ Options:
   -o, --out <file>         Write to file instead of stdout
   -m, --max-tokens <n>     Token budget for the rendered output (default: 80000)
   -f, --format <fmt>       markdown | xml | json  (default: markdown)
+      --redact             Redact secrets (default)
       --no-redact          Do not redact secrets (not recommended)
+      --tree               Include the repository tree (default)
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable; ! excludes)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --config <file>      Load options from a JSON config
+                           (default: ctxpack.config.json in [dir])
+      --no-config          Ignore the config file
       --changed            Only pack files changed since HEAD
       --since <ref>        Only pack files changed since a git ref
       --staged             Only pack staged files (combine with --since)
@@ -93,13 +99,15 @@ Runs locally. No network access, no API key, and no telemetry.
 interface Args {
   root: string;
   out?: string;
-  maxTokens: number;
-  format: OutputFormat;
-  redact: boolean;
-  tree: boolean;
+  maxTokens?: number;
+  format?: OutputFormat;
+  redact?: boolean;
+  tree?: boolean;
   ignore: string[];
   include: string[];
   maxFileBytes?: number;
+  config?: string;
+  noConfig: boolean;
   since?: string;
   changed: boolean;
   staged: boolean;
@@ -113,12 +121,9 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const args: Args = {
     root: ".",
-    maxTokens: 80_000,
-    format: "markdown",
-    redact: true,
-    tree: true,
     ignore: [],
     include: [],
+    noConfig: false,
     changed: false,
     staged: false,
     help: false,
@@ -166,8 +171,20 @@ function parseArgs(argv: string[]): Args {
       case "--no-redact":
         args.redact = false;
         break;
+      case "--redact":
+        args.redact = true;
+        break;
       case "--no-tree":
         args.tree = false;
+        break;
+      case "--tree":
+        args.tree = true;
+        break;
+      case "--config":
+        args.config = value(token);
+        break;
+      case "--no-config":
+        args.noConfig = true;
         break;
       case "--ignore":
         args.ignore.push(value(token));
@@ -231,18 +248,42 @@ export function run(argv: string[]): number {
     console.log(packageVersion());
     return 0;
   }
-  if (!Number.isFinite(args.maxTokens) || args.maxTokens <= 0) {
+  const root = resolve(args.root);
+  let config: CtxpackConfig | undefined;
+  let configPath: string | undefined;
+  if (!args.noConfig) {
+    try {
+      configPath = resolveConfigPath(root, args.config);
+      if (configPath) config = loadConfig(configPath);
+    } catch (error) {
+      console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+
+  // Precedence: CLI flag > config file > default. Arrays concatenate.
+  // Paths from the config are relative to the config file, not the cwd.
+  const configDir = configPath ? dirname(configPath) : root;
+  const maxTokens = args.maxTokens ?? config?.maxTokens ?? 80_000;
+  const format = args.format ?? config?.format ?? "markdown";
+  const redact = args.redact ?? config?.redact ?? true;
+  const tree = args.tree ?? config?.tree ?? true;
+  const out = args.out ?? (config?.out ? resolve(configDir, config.out) : undefined);
+  const summaryFile =
+    args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
+  const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
+  const include = [...(config?.include ?? []), ...args.include].filter(Boolean);
+  const ignore = [...(config?.ignore ?? []), ...args.ignore].filter(Boolean);
+
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) {
     console.error("--max-tokens must be a positive number");
     return 1;
   }
-  if (!["markdown", "xml", "json"].includes(args.format)) {
+  if (!["markdown", "xml", "json"].includes(format)) {
     console.error("--format must be markdown, xml, or json");
     return 1;
   }
-  if (
-    args.maxFileBytes !== undefined &&
-    (!Number.isInteger(args.maxFileBytes) || args.maxFileBytes <= 0)
-  ) {
+  if (maxFileBytes !== undefined && (!Number.isInteger(maxFileBytes) || maxFileBytes <= 0)) {
     console.error("--max-file-bytes must be a positive integer");
     return 1;
   }
@@ -255,7 +296,6 @@ export function run(argv: string[]): number {
     return 1;
   }
 
-  const root = resolve(args.root);
   const ref = args.changed ? "HEAD" : args.since;
   let onlyPaths: string[] | undefined;
   if (ref !== undefined || args.staged) {
@@ -275,17 +315,17 @@ export function run(argv: string[]): number {
   try {
     result = pack({
       root,
-      maxTokens: args.maxTokens,
-      format: args.format,
-      extraIgnore: args.ignore.filter(Boolean),
-      include: args.include.filter(Boolean),
+      maxTokens,
+      format,
+      extraIgnore: ignore,
+      include,
       onlyPaths,
-      maxFileBytes: args.maxFileBytes,
-      redact: args.redact,
-      tree: args.tree,
+      maxFileBytes,
+      redact,
+      tree,
       // Never pack the file we are about to write. Without this a second
       // `ctxpack . -o prompt.md` would include the first prompt.md in itself.
-      skipPaths: [args.out, args.summary]
+      skipPaths: [out, summaryFile]
         .filter((path): path is string => Boolean(path))
         .map((path) => resolve(path)),
     });
@@ -310,8 +350,8 @@ export function run(argv: string[]): number {
     return 0;
   }
 
-  if (args.summary) {
-    const summaryPath = resolve(args.summary);
+  if (summaryFile) {
+    const summaryPath = resolve(summaryFile);
     const body = `${JSON.stringify(
       {
         root,
@@ -319,7 +359,7 @@ export function run(argv: string[]): number {
         dropped: result.dropped.length,
         tokens: result.tokens,
         redacted: result.redactedCount,
-        format: args.format,
+        format,
         kept: result.files.map((file) => ({ path: file.path, tokens: file.tokens })),
       },
       null,
@@ -329,10 +369,10 @@ export function run(argv: string[]): number {
     console.error(`wrote ${summaryPath}`);
   }
 
-  if (args.out) {
-    const out = resolve(args.out);
-    if (!writeOutput(out, result.output)) return 1;
-    console.error(`wrote ${out}  ${summary}`);
+  if (out) {
+    const outPath = resolve(out);
+    if (!writeOutput(outPath, result.output)) return 1;
+    console.error(`wrote ${outPath}  ${summary}`);
   } else {
     process.stdout.write(result.output);
     if (process.stdout.isTTY) {
@@ -344,7 +384,7 @@ export function run(argv: string[]): number {
   // must not show up in the "left in output" warning.
   const keptPaths = new Set(result.files.map((file) => file.path));
   const secretsInOutput = result.secrets.filter((hit) => keptPaths.has(hit.path));
-  if (secretsInOutput.length && args.redact) {
+  if (secretsInOutput.length && redact) {
     console.error(`# redacted ${result.redactedCount} secret-like string(s)`);
   } else if (secretsInOutput.length) {
     console.error(`# warning: ${secretsInOutput.length} secret-like string(s) left in output`);

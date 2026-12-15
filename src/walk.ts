@@ -302,12 +302,15 @@ function looksBinary(buf: Buffer): boolean {
 }
 
 export function buildTree(paths: string[]): string {
-  const root: Record<string, unknown> = {};
+  // Null-prototype nodes keep `__proto__`, `constructor`, and friends as
+  // ordinary keys; a plain object would walk into Object.prototype and write
+  // there, polluting every object in the process.
+  const root: Record<string, unknown> = Object.create(null);
   for (const path of paths) {
     const parts = path.split("/");
     let node = root;
     for (const part of parts) {
-      node[part] ??= {};
+      node[part] ??= Object.create(null);
       node = node[part] as Record<string, unknown>;
     }
   }

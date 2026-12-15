@@ -10,6 +10,7 @@ import {
 import { join, extname, sep } from "node:path";
 import {
   compileGlob,
+  compileIgnorePatterns,
   loadIgnoreRules,
   loadNestedIgnore,
   isIgnored,
@@ -65,6 +66,7 @@ interface WalkContext {
   rootReal: string;
   maxBytes: number;
   include: Array<(path: string) => boolean> | undefined;
+  extraRules: IgnoreRule[];
   files: FileEntry[];
   seen: Set<string>;
 }
@@ -83,7 +85,8 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   } catch {
     return [];
   }
-  const rules = loadIgnoreRules(root, options.extraIgnore ?? []);
+  const rules = loadIgnoreRules(root);
+  const extraRules = compileIgnorePatterns(options.extraIgnore ?? []);
   const include = (options.include ?? [])
     .map((pattern) => pattern.replace(/^\.\//, ""))
     .filter(Boolean)
@@ -93,6 +96,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     rootReal,
     maxBytes: options.maxFileBytes ?? 200_000,
     include: include.length ? include : undefined,
+    extraRules,
     files: [],
     seen: new Set(),
   };
@@ -130,7 +134,8 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
   const relDir = toRelative(context.root, dir);
   // The root .gitignore is already part of `rules`; do not load it twice.
   const nested = relDir === "." ? [] : loadNestedIgnore(dir, relDir);
-  const localRules = nested.length ? [...rules, ...nested] : rules;
+  // `--ignore` comes after nested rules so it keeps the documented last word.
+  const localRules = [...rules, ...nested, ...context.extraRules];
 
   for (const entry of entries) {
     const abs = join(dir, entry.name);

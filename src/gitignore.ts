@@ -419,7 +419,13 @@ function matchesRule(
       // The globstar consumes the remainder, so a prefix match counts. A
       // negated rule does not match the directory itself: git only unignores
       // what the pattern covers, and `!foo/**` does not cover `foo`.
-      if (k < parts.length) return true;
+      if (k < parts.length) {
+        // A directory-only rule never matches a file, even when the globstar
+        // consumed the file's name: git keeps `foo/a.txt` for `foo/**/`. The
+        // one-shot prefix query keeps the old answer, like `git check-ignore`.
+        if (!rule.directoryOnly || isDir || allowPrefix) return true;
+        continue;
+      }
       if (allowPrefix && !rule.negated && isDir) return true;
     }
     return false;

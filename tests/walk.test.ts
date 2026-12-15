@@ -117,6 +117,17 @@ describe("walkFiles ignore files", () => {
     writeFileSync(join(root, "pkg", "b.txt"), "inside\n");
     expect(walkFiles({ root }).map((file) => file.path)).toEqual(["a.txt", "pkg/b.txt"]);
   });
+
+  it("never packs .git, even when a negation would re-include it", () => {
+    const root = temp("ctxpack-dotgit-");
+    mkdirSync(join(root, ".git"));
+    writeFileSync(join(root, ".git", "config"), "[core]\n");
+    mkdirSync(join(root, ".git", "objects"));
+    writeFileSync(join(root, ".git", "objects", "blob"), "binary\n");
+    writeFileSync(join(root, "a.txt"), "inside\n");
+    expect(walkFiles({ root, extraIgnore: ["!**"] }).map((file) => file.path)).toEqual(["a.txt"]);
+    expect(walkFiles({ root, include: [".git/**"] }).map((file) => file.path)).toEqual([]);
+  });
 });
 
 describe("walkFiles ignore precedence", () => {

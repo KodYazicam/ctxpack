@@ -1,6 +1,7 @@
 import { readdirSync, statSync, readFileSync, realpathSync } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, sep } from "node:path";
 import {
+  compileGlob,
   loadIgnoreRules,
   loadNestedIgnore,
   isIgnored,
@@ -51,35 +52,59 @@ export interface FileEntry {
   truncated: boolean;
 }
 
-export function walkFiles(options: WalkOptions): FileEntry[] {
-  const root = options.root;
-  const rules = loadIgnoreRules(root, options.extraIgnore ?? []);
-  const maxBytes = options.maxFileBytes ?? 200_000;
-  const include = options.include?.map((p) => p.replace(/^\.\//, ""));
-  const files: FileEntry[] = [];
-  const seen = new Set<string>();
-  visit(root, root, rules, maxBytes, include, files, seen);
-  files.sort((a, b) => a.path.localeCompare(b.path));
-  return files;
+interface WalkContext {
+  root: string;
+  rootReal: string;
+  maxBytes: number;
+  include: RegExp[] | undefined;
+  files: FileEntry[];
+  seen: Set<string>;
 }
 
-function visit(
-  root: string,
-  dir: string,
-  rules: IgnoreRule[],
-  maxBytes: number,
-  include: string[] | undefined,
-  out: FileEntry[],
-  seen: Set<string>,
-): void {
+export function walkFiles(options: WalkOptions): FileEntry[] {
+  const root = options.root;
+  let rootReal: string;
+  try {
+    rootReal = realpathSync(root);
+  } catch {
+    return [];
+  }
+  const rules = loadIgnoreRules(root, options.extraIgnore ?? []);
+  const include = (options.include ?? [])
+    .map((pattern) => pattern.replace(/^\.\//, ""))
+    .filter(Boolean)
+    .map(compileGlob);
+  const context: WalkContext = {
+    root,
+    rootReal,
+    maxBytes: options.maxFileBytes ?? 200_000,
+    include: include.length ? include : undefined,
+    files: [],
+    seen: new Set(),
+  };
+  visit(root, rules, context);
+  context.files.sort((a, b) => a.path.localeCompare(b.path));
+  return context.files;
+}
+
+function isWithin(root: string, target: string): boolean {
+  if (target === root) return true;
+  const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
+  return target.startsWith(prefix);
+}
+
+function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
   let real: string;
   try {
     real = realpathSync(dir);
   } catch {
     return;
   }
-  if (seen.has(real)) return;
-  seen.add(real);
+  // A directory symlink may point outside the requested root or back into a
+  // directory we already walked; skip both.
+  if (!isWithin(context.rootReal, real)) return;
+  if (context.seen.has(real)) return;
+  context.seen.add(real);
 
   let entries;
   try {
@@ -88,30 +113,39 @@ function visit(
     return;
   }
 
-  const relDir = toRelative(root, dir);
-  const nested = loadNestedIgnore(dir, relDir);
+  const relDir = toRelative(context.root, dir);
+  // The root .gitignore is already part of `rules`; do not load it twice.
+  const nested = relDir === "." ? [] : loadNestedIgnore(dir, relDir);
   const localRules = nested.length ? [...rules, ...nested] : rules;
 
   for (const entry of entries) {
     const abs = join(dir, entry.name);
-    const rel = toRelative(root, abs);
-    const isDir = entry.isDirectory() || entry.isSymbolicLink();
-    let dirFlag = entry.isDirectory();
-    if (entry.isSymbolicLink()) {
+    const rel = toRelative(context.root, abs);
+    const symlink = entry.isSymbolicLink();
+    let isDir = entry.isDirectory();
+    if (symlink) {
       try {
-        dirFlag = statSync(abs).isDirectory();
+        isDir = statSync(abs).isDirectory();
+      } catch {
+        continue; // dangling link
+      }
+    }
+    if (isIgnored(rel, localRules, isDir)) continue;
+    if (isDir) {
+      visit(abs, localRules, context);
+      continue;
+    }
+    if (symlink) {
+      // Follow file links only when they stay inside the requested root.
+      let target: string;
+      try {
+        target = realpathSync(abs);
       } catch {
         continue;
       }
+      if (!isWithin(context.rootReal, target)) continue;
     }
-    if (isIgnored(rel, localRules, dirFlag)) continue;
-    if (dirFlag) {
-      visit(root, abs, localRules, maxBytes, include, out, seen);
-      continue;
-    }
-    if (include && include.length > 0 && !include.some((g) => matchSimple(rel, g))) {
-      continue;
-    }
+    if (context.include && !context.include.some((regex) => regex.test(rel))) continue;
     if (BINARY_EXT.has(extname(entry.name).toLowerCase())) continue;
     let stat;
     try {
@@ -127,16 +161,24 @@ function visit(
       continue;
     }
     if (looksBinary(raw)) continue;
-    const truncated = raw.length > maxBytes;
-    const slice = truncated ? raw.subarray(0, maxBytes) : raw;
-    out.push({
+    const truncated = raw.length > context.maxBytes;
+    const end = truncated ? utf8Boundary(raw, context.maxBytes) : raw.length;
+    context.files.push({
       path: rel,
       absPath: abs,
       size: stat.size,
-      content: slice.toString("utf8"),
+      content: raw.subarray(0, end).toString("utf8"),
       truncated,
     });
   }
+}
+
+/** Largest offset <= max that does not split a UTF-8 sequence. */
+function utf8Boundary(buffer: Buffer, max: number): number {
+  if (buffer.length <= max) return buffer.length;
+  let end = max;
+  while (end > 0 && (buffer[end] & 0b1100_0000) === 0b1000_0000) end -= 1;
+  return end;
 }
 
 function looksBinary(buf: Buffer): boolean {
@@ -149,21 +191,6 @@ function looksBinary(buf: Buffer): boolean {
     }
   }
   return weird / sample.length > 0.3;
-}
-
-function matchSimple(rel: string, glob: string): boolean {
-  if (glob.endsWith("/**")) {
-    const prefix = glob.slice(0, -3).replace(/^\.\//, "");
-    return rel === prefix || rel.startsWith(`${prefix}/`);
-  }
-  if (glob.includes("*")) {
-    const escaped = glob
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replace(/\*\*/g, ".*")
-      .replace(/\*/g, "[^/]*");
-    return new RegExp(`^${escaped}$`).test(rel);
-  }
-  return rel === glob || rel.startsWith(`${glob}/`);
 }
 
 export function buildTree(paths: string[]): string {

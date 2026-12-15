@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { estimateTokens } from "./tokens.js";
 import { pack } from "./pack.js";
+import { compareCodeUnits } from "./order.js";
 
 export interface SnapshotFile {
   path: string;
@@ -88,7 +89,7 @@ export function readSnapshot(path: string): Snapshot {
       content: file.content,
     };
   });
-  files.sort((a, b) => a.path.localeCompare(b.path));
+  files.sort((a, b) => compareCodeUnits(a.path, b.path));
   return {
     root: typeof packJson.root === "string" ? packJson.root : path,
     tokens: sumTokens(files),
@@ -129,7 +130,7 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): SnapshotDiff {
       added.push({ path, status: "added", afterTokens: newFile.tokens });
     }
   }
-  const byPath = (a: FileChange, b: FileChange): number => a.path.localeCompare(b.path);
+  const byPath = (a: FileChange, b: FileChange): number => compareCodeUnits(a.path, b.path);
   added.sort(byPath);
   removed.sort(byPath);
   changed.sort(byPath);

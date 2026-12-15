@@ -1,5 +1,5 @@
-import { readFileSync, existsSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 export interface IgnoreSegment {
   globstar: boolean;
@@ -13,6 +13,13 @@ export interface IgnoreRule {
   directoryOnly: boolean;
   pattern: string;
   segments: IgnoreSegment[];
+  /**
+   * Path from the directory that declared the rule down to the packed root.
+   * A rule above the packed root is matched against `prefix/relPath`, exactly
+   * as git evaluates it from the repository root. Absent for rules at or
+   * below the packed root.
+   */
+  prefix?: string;
 }
 
 const DEFAULT_IGNORES = [
@@ -95,6 +102,93 @@ export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
   if (!existsSync(file)) return [];
   const prefix = relDir === "." || relDir === "" ? "" : relDir.replace(/\\/g, "/");
   return compileLines(readLines(file), prefix);
+}
+
+/** The built-in noise list on its own, so callers can place it below repo rules. */
+export function defaultIgnoreRules(): IgnoreRule[] {
+  return compileLines([...DEFAULT_IGNORES], "");
+}
+
+/**
+ * Ignore rules that git applies from outside the packed root: `.git/info/exclude`
+ * and the `.gitignore` files of every ancestor between the repository root and
+ * the root itself. Packing the repository root returns none of the .gitignore
+ * chain, but still honours `info/exclude`, exactly like git.
+ *
+ * Each returned rule carries a `prefix` (the path from its directory down to
+ * the packed root), so it is matched against `prefix/relPath`. That keeps
+ * anchored patterns anchored where git anchors them.
+ */
+export function loadAncestorIgnoreRules(root: string): IgnoreRule[] {
+  const start = resolve(root);
+  const repository = findRepository(start);
+  if (!repository) return [];
+  const { repoRoot, gitDir } = repository;
+  const rules: IgnoreRule[] = [];
+
+  // git applies info/exclude below every .gitignore, so it comes first.
+  const exclude = join(commonDir(gitDir), "info", "exclude");
+  if (existsSync(exclude)) {
+    rules.push(...withPrefix(compileLines(readLines(exclude), ""), relative(repoRoot, start)));
+  }
+
+  // Shallower .gitignore files first: a deeper file overrides them.
+  if (start !== repoRoot) {
+    const chain: string[] = [];
+    for (let dir = dirname(start); ; dir = dirname(dir)) {
+      chain.unshift(dir);
+      if (dir === repoRoot || dirname(dir) === dir) break;
+    }
+    for (const dir of chain) {
+      const file = join(dir, ".gitignore");
+      if (!existsSync(file)) continue;
+      rules.push(...withPrefix(compileLines(readLines(file), ""), relative(dir, start)));
+    }
+  }
+  return rules;
+}
+
+function withPrefix(rules: IgnoreRule[], prefix: string): IgnoreRule[] {
+  if (!prefix) return rules;
+  const normalized = prefix.split(sep).join("/");
+  return rules.map((rule) => ({ ...rule, prefix: normalized }));
+}
+
+/** Nearest ancestor (or `start` itself) that contains a `.git` entry. */
+function findRepository(start: string): { repoRoot: string; gitDir: string } | null {
+  for (let dir = start; ; dir = dirname(dir)) {
+    const dotGit = join(dir, ".git");
+    let stat;
+    try {
+      stat = statSync(dotGit);
+    } catch {
+      stat = undefined;
+    }
+    if (stat?.isDirectory()) return { repoRoot: dir, gitDir: dotGit };
+    if (stat?.isFile()) {
+      // Worktrees and submodules use a file: "gitdir: <path>".
+      try {
+        const match = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, "utf8"));
+        if (match) return { repoRoot: dir, gitDir: resolve(dir, match[1]) };
+      } catch {
+        return null;
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+  }
+}
+
+/** A worktree's gitdir points at a common dir that holds the shared info/ files. */
+function commonDir(gitDir: string): string {
+  const file = join(gitDir, "commondir");
+  if (!existsSync(file)) return gitDir;
+  try {
+    const text = readFileSync(file, "utf8").trim();
+    return text ? resolve(gitDir, text) : gitDir;
+  } catch {
+    return gitDir;
+  }
 }
 
 function readLines(file: string): string[] {
@@ -429,7 +523,8 @@ function matchesRule(
   isDir: boolean,
   allowPrefix: boolean,
 ): boolean {
-  const parts = relPath.split("/").filter(Boolean);
+  const fullPath = rule.prefix ? `${rule.prefix}/${relPath}` : relPath;
+  const parts = fullPath.split("/").filter(Boolean);
   const lastIsGlobstar =
     rule.segments.length > 0 && rule.segments[rule.segments.length - 1].globstar;
   // A trailing /** is handled after the fixed segments: it must consume at

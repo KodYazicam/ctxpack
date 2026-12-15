@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `--no-redact` warning only counts secrets in files that are actually in
+  the output; a file dropped by the token budget no longer triggers
+  "secret-like string(s) left in output".
 - `--include` now honours `!` negation: the last matching glob wins and
   nothing is included by default, so
   `--include 'src/**' --include '!src/vendor/**'` works instead of silently

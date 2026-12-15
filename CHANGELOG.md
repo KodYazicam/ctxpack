@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A directory-only rule that ends in `/**/` no longer hides files directly under the matched directory: `foo/**/` keeps `foo/a.txt` (git only matches the directory `foo/sub`), while `foo/sub/a.txt` stays hidden as before.
+- `.git` is never packed, even when a `.gitignore` negation (`!**`) would re-include it. git refuses to track anything inside it, and packing it dumped hooks, objects, and config into the context.
 - A failed `--out` write no longer leaves a `--summary` file behind: the
   summary is written only after the main output succeeds.
 - The walker now judges each path on its own segments after pruning an ignored directory, matching git's traversal. A negation below an un-ignored directory applies to its children (`cache` + `!cache/` keeps `cache/b.txt`), and a trailing `/**` no longer hides the directory from a deeper negation (`foo/**` + `!important.tmp` keeps `foo/important.tmp`). A new differential test compares the walker with `git ls-files` on real pattern combinations.

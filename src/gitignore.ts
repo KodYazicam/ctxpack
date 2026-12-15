@@ -62,6 +62,14 @@ export function loadIgnoreRules(root: string, extra: string[] = []): IgnoreRule[
   return compileLines(lines, "");
 }
 
+/**
+ * Compile extra ignore globs on their own (e.g. `--ignore`). The caller can
+ * evaluate them after the per-directory rules so they keep the last word.
+ */
+export function compileIgnorePatterns(patterns: string[]): IgnoreRule[] {
+  return compileLines(patterns, "");
+}
+
 export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
   const file = join(absDir, ".gitignore");
   if (!existsSync(file)) return [];

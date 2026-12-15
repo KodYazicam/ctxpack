@@ -44,6 +44,16 @@ describe("walkFiles truncation", () => {
     expect(file.content).toBe("aé");
     expect(file.content).not.toContain("\uFFFD");
   });
+
+  it("only inspects the bytes that fit the cap", () => {
+    const root = temp("ctxpack-large-");
+    // Text at the start, binary padding after the cap: a full read would
+    // classify this as binary and drop it.
+    writeFileSync(join(root, "big.txt"), `hello world${"\0".repeat(1024)}`);
+    const [file] = walkFiles({ root, maxFileBytes: 11 });
+    expect(file.truncated).toBe(true);
+    expect(file.content).toBe("hello world");
+  });
 });
 
 describe("walkFiles include globs", () => {

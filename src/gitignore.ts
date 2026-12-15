@@ -77,7 +77,15 @@ export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
 }
 
 function readLines(file: string): string[] {
-  const text = readFileSync(file, "utf8");
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    // A .gitignore that is a directory, unreadable, or removed between the
+    // existsSync check and the read contributes no rules instead of failing
+    // the whole pack.
+    return [];
+  }
   const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   return withoutBom.split(/\r?\n/);
 }

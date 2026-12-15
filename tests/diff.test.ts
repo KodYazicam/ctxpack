@@ -38,6 +38,27 @@ function capture(argv: string[]): { code: number; stdout: string; errors: string
   return { code, stdout: chunks.join(""), errors: errors.join("\n") };
 }
 
+describe("diffSnapshots ordering", () => {
+  it("orders changes by code unit, not the runtime locale", () => {
+    const file = (path: string) => ({ path, content: "x", tokens: 1, size: 1 });
+    const before = { root: "before", tokens: 0, files: [] };
+    const after = {
+      root: "after",
+      tokens: 0,
+      files: ["A.txt", "a.txt", "a_b.txt", "a-b.txt", "ä.ts", "z.ts"].map(file),
+    };
+    const diff = diffSnapshots(before, after);
+    expect(diff.added.map((change) => change.path)).toEqual([
+      "A.txt",
+      "a-b.txt",
+      "a.txt",
+      "a_b.txt",
+      "z.ts",
+      "ä.ts",
+    ]);
+  });
+});
+
 describe("readSnapshot", () => {
   it("packs a directory into a snapshot", () => {
     const root = project({ "b.ts": "export const b = 1;\n", "a.ts": "export const a = 1;\n" });

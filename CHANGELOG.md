@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- GNU-style argument handling: `--flag=value` for every long option that
+  takes a value, `--` to treat the rest of the command line as paths, and an
+  error for a second positional path instead of silently packing the last one.
 - `ctxpack diff <before> <after> [--json]` compares two directories or JSON
   packs and reports added, removed, and changed files plus the token delta.
   Library: `readSnapshot()`, `diffSnapshots()`, and `formatDiff()`.

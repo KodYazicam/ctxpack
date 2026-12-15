@@ -35,16 +35,18 @@ export function changedFiles(options: ChangedFilesOptions): string[] {
     }
   };
 
-  const diff = ["diff", "--name-only", "--no-renames", "--relative"];
+  const diff = ["diff", "--name-only", "-z", "--no-renames", "--relative"];
   if (options.staged) diff.push("--cached");
   diff.push(ref, "--", ".");
   // Check the work tree first: without it, `git diff HEAD` reports the
   // confusing "Could not access 'HEAD'" instead of "not a git repository".
   git(["rev-parse", "--is-inside-work-tree"]);
-  const files = new Set(splitLines(git(diff)));
+  // -z disables git's path quoting (core.quotePath): non-ASCII bytes, spaces,
+  // and newlines arrive verbatim, NUL-separated.
+  const files = new Set(splitNul(git(diff)));
   if (!options.staged) {
-    for (const file of splitLines(
-      git(["ls-files", "--others", "--exclude-standard", "--", "."]),
+    for (const file of splitNul(
+      git(["ls-files", "--others", "--exclude-standard", "-z", "--", "."]),
     )) {
       files.add(file);
     }
@@ -52,11 +54,8 @@ export function changedFiles(options: ChangedFilesOptions): string[] {
   return [...files].sort();
 }
 
-function splitLines(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+function splitNul(text: string): string[] {
+  return text.split("\0").filter(Boolean);
 }
 
 function gitError(error: unknown, root: string, ref: string): Error {

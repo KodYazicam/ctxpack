@@ -358,14 +358,22 @@ function matchesRule(rule: IgnoreRule, relPath: string, isDir: boolean): boolean
   if (lastIsGlobstar) {
     for (let k = 0; k <= parts.length; k += 1) {
       if (!reachable[k]) continue;
+      // The globstar consumes the remainder, so a prefix match counts. A
+      // negated rule does not match the directory itself: git only unignores
+      // what the pattern covers, and `!foo/**` does not cover `foo`.
       if (k < parts.length) return true;
-      if (isDir) return true;
+      if (!rule.negated && isDir) return true;
     }
     return false;
   }
 
   for (let k = 0; k <= parts.length; k += 1) {
     if (!reachable[k]) continue;
+    // A positive rule also covers everything below a matched ancestor, which
+    // is how git prunes an ignored directory. A negation only unignores the
+    // exact path: git does not re-include children of a directory that a
+    // negation matched (`*.log` still hides `logs/app.log` under `!logs/`).
+    if (rule.negated && k !== parts.length) continue;
     if (rule.directoryOnly && k === parts.length && !isDir) continue;
     return true;
   }

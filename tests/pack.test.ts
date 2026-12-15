@@ -103,6 +103,21 @@ describe("secrets", () => {
     expect(redactSecrets(sendgrid).text).toContain("[REDACTED]");
   });
 
+  it("finds discord, pypi, postman, shopify, twilio, and azure storage keys", () => {
+    const samples: Array<[string, string]> = [
+      ["discord-bot-token", `M${"a".repeat(23)}.${"b".repeat(6)}.${"c".repeat(27)}`],
+      ["pypi-token", `pypi-AgEIcHlwaS5vcmc${"a".repeat(60)}`],
+      ["postman-key", `PMAK-${"a".repeat(24)}-${"b".repeat(34)}`],
+      ["shopify-token", `shpat_${"0123456789abcdef".repeat(2)}`],
+      ["twilio-api-key", `SK${"0123456789abcdef".repeat(2)}`],
+      ["azure-storage-key", `AccountKey=${"A".repeat(86)}==`],
+    ];
+    for (const [kind, text] of samples) {
+      expect(findSecrets(text).some((h) => h.kind === kind), kind).toBe(true);
+      expect(redactSecrets(text).text, kind).toBe("[REDACTED]");
+    }
+  });
+
   it("never echoes a secret in a long-line snippet", () => {
     const key = "sk-abcdefghijklmnopqrstuvwxyz1234567890abcdef";
     const line = `const apiKey = "${key}"; // ${"padding ".repeat(20)}`;

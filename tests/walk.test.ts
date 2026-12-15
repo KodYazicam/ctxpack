@@ -47,6 +47,24 @@ describe("walkFiles symlinks", () => {
   });
 });
 
+describe("walkFiles ordering", () => {
+  it("sorts by code unit, not the runtime locale", () => {
+    const root = temp("ctxpack-order-");
+    const names = ["A.txt", "a.txt", "a_b.txt", "a-b.txt", "ä.ts", "z.ts"];
+    for (const name of names) writeFileSync(join(root, name), "x\n");
+    // localeCompare (en) puts a-b.txt before A.txt and ä.ts after z.ts; the
+    // code-unit order is the same on every machine and ICU build.
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual([
+      "A.txt",
+      "a-b.txt",
+      "a.txt",
+      "a_b.txt",
+      "z.ts",
+      "ä.ts",
+    ]);
+  });
+});
+
 describe("walkFiles truncation", () => {
   it("never splits a UTF-8 character", () => {
     const root = temp("ctxpack-utf8-");

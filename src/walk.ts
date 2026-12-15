@@ -164,6 +164,9 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
   );
 
   for (const entry of ordered) {
+    // `.git` is never user content: git refuses to track anything inside it,
+    // so a `.gitignore` negation (`!**`) must not pack it either.
+    if (entry.name === ".git") continue;
     const abs = join(dir, entry.name);
     // The CLI points this at its own --out / --summary file: a previous run's
     // output must not become part of the next pack.

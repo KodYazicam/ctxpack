@@ -118,6 +118,19 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("abc.txt", rules, false)).toBe(false);
   });
 
+  it("supports POSIX character classes", () => {
+    const rules = rulesFrom("[[:digit:]].txt\n[[:alpha:]_].md\n[![:space:]].log\n");
+    expect(isIgnored("1.txt", rules, false)).toBe(true);
+    expect(isIgnored("a.txt", rules, false)).toBe(false);
+    expect(isIgnored("a.md", rules, false)).toBe(true);
+    expect(isIgnored("_.md", rules, false)).toBe(true);
+    expect(isIgnored("1.md", rules, false)).toBe(false);
+    expect(isIgnored("x.log", rules, false)).toBe(true);
+    expect(isIgnored(" .log", rules, false)).toBe(false);
+    // An unknown class keeps the literal fallback instead of throwing.
+    expect(isIgnored("x.txt", rulesFrom("[[:nope:]].txt\n"), false)).toBe(false);
+  });
+
   it("handles unterminated and edge-case character classes", () => {
     const rules = rulesFrom("file[abc.txt\n[a-]x.txt\n");
     expect(isIgnored("file[abc.txt", rules, false)).toBe(true);

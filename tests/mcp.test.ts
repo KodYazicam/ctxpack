@@ -194,6 +194,14 @@ describe("mcp protocol", () => {
       expect(missingResult.isError).toBe(true);
       expect(missingResult.content[0]?.text).toContain("root does not exist");
 
+      const packMissing = await client.request("tools/call", {
+        name: "pack_context",
+        arguments: { root: "/does/not/exist" },
+      });
+      const packMissingResult = packMissing.result as ToolCallResult;
+      expect(packMissingResult.isError).toBe(true);
+      expect(packMissingResult.content[0]?.text).toContain("root does not exist");
+
       const both = await client.request("tools/call", {
         name: "scan_secrets",
         arguments: { text: "x", root: "." },

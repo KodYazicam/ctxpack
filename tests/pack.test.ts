@@ -164,6 +164,24 @@ describe("invokedDirectly", () => {
       process.argv[1] = original;
     }
   });
+
+  it("returns false when there is no entry or it cannot be resolved", () => {
+    const original = process.argv[1];
+    try {
+      process.argv[1] = "";
+      expect(invokedDirectly("file:///x/cli.js")).toBe(false);
+      process.argv[1] = "/nonexistent/entry.js";
+      expect(invokedDirectly("file:///nonexistent/cli.js")).toBe(false);
+    } finally {
+      process.argv[1] = original;
+    }
+  });
+});
+
+describe("packageVersion", () => {
+  it("falls back when package.json cannot be read", () => {
+    expect(packageVersion("file:///nonexistent/dir/version.js")).toBe("1.0.0");
+  });
 });
 
 describe("pack", () => {
@@ -280,7 +298,9 @@ describe("cli", () => {
       logs.push(String(msg ?? ""));
     };
     expect(run(["--help"])).toBe(0);
+    expect(run(["-h"])).toBe(0);
     expect(run(["--version"])).toBe(0);
+    expect(run(["-v"])).toBe(0);
     expect(run(["mcp", "--help"])).toBe(0);
     console.log = orig;
     expect(logs.join("\n")).toContain("ctxpack");
@@ -420,6 +440,78 @@ describe("cli", () => {
     expect(readFileSync(out, "utf8")).toContain("[truncated by ctxpack]");
     expect(bad).toBe(1);
     expect(zero).toBe(1);
+  });
+
+  it("rejects unknown options and invalid values", () => {
+    const root = fixture();
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[];
+    try {
+      codes = [
+        run([root, "--bogus"]),
+        run([root, "--format", "yaml"]),
+        run([root, "--max-tokens", "abc"]),
+        run([root, "--max-tokens", "0"]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([1, 1, 1, 1]);
+    expect(errors.join("\n")).toContain("Unknown option: --bogus");
+    expect(errors.join("\n")).toContain("--format must be");
+    expect(errors.join("\n")).toContain("--max-tokens must be");
+  });
+
+  it("prints the pack to stdout and warns about unredacted secrets", () => {
+    const root = fixture();
+    const chunks: string[] = [];
+    const errors: string[] = [];
+    const origWrite = process.stdout.write;
+    const origErr = console.error;
+    process.stdout.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "--no-redact", "--no-tree"]);
+    } finally {
+      process.stdout.write = origWrite;
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+    expect(chunks.join("")).toContain("sk-abcdefghijklmnopqrstuvwxyz1234567890ab");
+    expect(errors.join("\n")).toContain("secret-like string(s) left in output");
+  });
+
+  it("accepts the root after other flags and forwards include/ignore", () => {
+    const root = fixture();
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[];
+    try {
+      codes = [
+        run(["--dry-run", "--verbose", root, "--include", "src/**"]),
+        run(["--dry-run", "--verbose", root, "--include", "src/**", "--ignore", "src/index.ts"]),
+      ];
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([0, 0]);
+    const lines = errors.join("\n");
+    expect(lines).toContain("keep    src/index.ts");
+    // The ignore glob filters the walker, so the second run keeps nothing.
+    expect(lines.split("keep    ").length - 1).toBe(1);
   });
 
   it("reports write errors instead of throwing", () => {

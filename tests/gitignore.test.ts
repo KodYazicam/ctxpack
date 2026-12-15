@@ -118,6 +118,23 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("abc.txt", rules, false)).toBe(false);
   });
 
+  it("handles unterminated and edge-case character classes", () => {
+    const rules = rulesFrom("file[abc.txt\n[a-]x.txt\n");
+    expect(isIgnored("file[abc.txt", rules, false)).toBe(true);
+    expect(isIgnored("filea.txt", rules, false)).toBe(false);
+    expect(isIgnored("ax.txt", rules, false)).toBe(true);
+    expect(isIgnored("-x.txt", rules, false)).toBe(true);
+    expect(isIgnored("bx.txt", rules, false)).toBe(false);
+  });
+
+  it("matches a leading globstar at the root and at any depth", () => {
+    const rules = rulesFrom("**/x\n");
+    expect(isIgnored("x", rules, false)).toBe(true);
+    expect(isIgnored("a/x", rules, false)).toBe(true);
+    expect(isIgnored("a/b/x", rules, false)).toBe(true);
+    expect(isIgnored("a/xy", rules, false)).toBe(false);
+  });
+
   it("strips a UTF-8 BOM from .gitignore", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-"));
     writeFileSync(join(dir, ".gitignore"), "\uFEFFfoo.txt\n");

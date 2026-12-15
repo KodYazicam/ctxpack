@@ -11,8 +11,11 @@ import { join, extname, resolve, sep } from "node:path";
 import { compareCodeUnits } from "./order.js";
 import {
   compileIgnorePatterns,
+  defaultIgnoreRules,
   isExcluded,
+  isIgnored,
   isIncluded,
+  loadAncestorIgnoreRules,
   loadIgnoreRules,
   loadNestedIgnore,
   toRelative,
@@ -106,7 +109,16 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   } catch {
     return [];
   }
-  const rules = loadIgnoreRules(root, { defaults: options.defaultIgnores !== false });
+  // Rules above the packed root (a parent .gitignore, .git/info/exclude) have
+  // the lowest precedence after the built-in defaults, exactly like git.
+  const ancestorRules = loadAncestorIgnoreRules(root);
+  const rules = [
+    ...(options.defaultIgnores !== false ? defaultIgnoreRules() : []),
+    ...ancestorRules,
+    ...loadIgnoreRules(root, { defaults: false }),
+  ];
+  // If an ancestor ignores the packed root itself, git sees nothing below it.
+  if (ancestorRules.length > 0 && isIgnored("", ancestorRules, true)) return [];
   const extraRules = compileIgnorePatterns(options.extraIgnore ?? []);
   const include = (options.include ?? [])
     .map((pattern) => pattern.replace(/^\.\//, ""))

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- POSIX character classes inside bracket expressions (`[[:digit:]]`,
+  `[![:space:]]`, `[[:alpha:]_]`) in `.gitignore`, `--ignore`, and `--include`
+  globs, matching git's wildmatch.
 - Project config file: `ctxpack.config.json` in the packed root (or
   `--config <file>`, disabled with `--no-config`) supplies defaults for
   `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `include`,

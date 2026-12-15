@@ -42,6 +42,11 @@ const CASES: Case[] = [
     files: ["logs/app.log", "logs/deep/app.log", "app.log"],
   },
   {
+    name: "POSIX character classes",
+    patterns: ["[[:digit:]].txt", "file[[:alpha:]]?.md"],
+    files: ["1.txt", "a.txt", "fileab.md", "file1b.md", "readme.md"],
+  },
+  {
     name: "middle globstars and directory-only rules compose",
     patterns: ["a/**/gen/", "!a/keep/gen/"],
     files: ["a/gen/x.js", "a/x/gen/y.js", "a/keep/gen/z.js", "b/gen/w.js"],

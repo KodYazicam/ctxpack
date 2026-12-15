@@ -591,6 +591,24 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("cannot write");
   });
 
+  it("does not write the summary when the main output write fails", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-summary-fail-"));
+    const blocker = join(dir, "file.txt");
+    writeFileSync(blocker, "not a directory");
+    const summary = join(dir, "summary.json");
+    const origErr = console.error;
+    console.error = () => {};
+    let code: number;
+    try {
+      code = run([root, "-o", join(blocker, "out.md"), "--summary", summary]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(1);
+    expect(existsSync(summary)).toBe(false);
+  });
+
   it("accepts --flag=value and -- before a dash path", () => {
     const root = fixture();
     const out = join(mkdtempSync(join(tmpdir(), "ctxpack-inline-")), "inline.md");

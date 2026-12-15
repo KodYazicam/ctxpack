@@ -152,6 +152,7 @@ The server exposes three local-only tools:
 | `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
 | `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. |
+| `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. |
 
 Example client configuration:
 
@@ -329,7 +330,7 @@ ctxpack diff ./before ./after
 ctxpack diff old-pack.json new-pack.json --json
 ```
 
-Each side is a directory (packed in memory with the default options) or a JSON pack written by `ctxpack --format json`. A file counts as changed when its packed content differs; token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
+Each side is a directory (packed in memory with the default options) or a JSON pack written by `ctxpack --format json`. The same comparison is available to agents as the `diff_context` MCP tool. A file counts as changed when its packed content differs; token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
 
 ## Token budget
 

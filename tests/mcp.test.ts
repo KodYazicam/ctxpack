@@ -9,6 +9,7 @@ import {
   type JSONRPCRequest,
 } from "@modelcontextprotocol/server";
 import {
+  diffContext,
   estimateTextTokens,
   packContext,
   packContextStats,
@@ -131,6 +132,21 @@ describe("mcp tools", () => {
     writeFileSync(file, "x");
     expect(() => scanSecrets({ root: file })).toThrow(/not a directory/);
   });
+
+  it("diffs two snapshots", () => {
+    const before = fixture();
+    const after = mkdtempSync(join(tmpdir(), "ctxpack-mcp-after-"));
+    writeFileSync(join(after, "README.md"), "# fixture\n\nchanged\n");
+    writeFileSync(join(after, "new.ts"), "export const added = 1;\n");
+
+    const output = diffContext({ before, after });
+    expect(output.diff.added.map((file) => file.path)).toEqual(["new.ts"]);
+    expect(output.diff.removed.map((file) => file.path)).toEqual(["src/config.ts"]);
+    expect(output.diff.changed.map((file) => file.path)).toEqual(["README.md"]);
+    expect(output.diff.unchanged).toBe(0);
+    expect(output.report).toContain("added    new.ts");
+    expect(output.report).toContain("removed  src/config.ts");
+  });
 });
 
 describe("mcp protocol", () => {
@@ -141,7 +157,12 @@ describe("mcp protocol", () => {
       const tools = (listed.result as { tools: Array<{ name: string }> }).tools.map(
         (tool) => tool.name,
       );
-      expect(tools).toEqual(["pack_context", "estimate_tokens", "scan_secrets"]);
+      expect(tools).toEqual([
+        "pack_context",
+        "estimate_tokens",
+        "scan_secrets",
+        "diff_context",
+      ]);
 
       const estimated = await client.request("tools/call", {
         name: "estimate_tokens",
@@ -178,6 +199,36 @@ describe("mcp protocol", () => {
       expect(result.structuredContent?.root).toBe(root);
       expect(result.content[0]?.text).toContain("# Context pack");
       expect(result.content[0]?.text).not.toContain("AKIAIOSFODNN7EXAMPLE");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("diffs two snapshots over the wire", async () => {
+    const client = await connect();
+    try {
+      const before = fixture();
+      const after = mkdtempSync(join(tmpdir(), "ctxpack-mcp-after-wire-"));
+      writeFileSync(join(after, "README.md"), "# changed\n");
+
+      const diffed = await client.request("tools/call", {
+        name: "diff_context",
+        arguments: { before, after },
+      });
+      const result = diffed.result as ToolCallResult;
+      expect(result.isError).toBeFalsy();
+      expect((result.structuredContent?.removed as Array<{ path: string }>)[0]?.path).toBe(
+        "src/config.ts",
+      );
+      expect(result.content[0]?.text).toContain("removed  src/config.ts");
+
+      const bad = await client.request("tools/call", {
+        name: "diff_context",
+        arguments: { before: "/does/not/exist", after },
+      });
+      const badResult = bad.result as ToolCallResult;
+      expect(badResult.isError).toBe(true);
+      expect(badResult.content[0]?.text).toContain("cannot read");
     } finally {
       await client.close();
     }

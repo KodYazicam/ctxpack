@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Character classes (`[0-9]`, `[!abc]`) in `.gitignore`, `--ignore`, and
+  `--include` globs.
 - `--max-file-bytes <n>` on the CLI, matching the MCP tool and library option.
 - Secret patterns for GitLab personal access tokens (`glpat-`), Hugging Face
   tokens (`hf_`), and SendGrid keys (`SG.`).
@@ -32,7 +34,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   true/false.
 - The MCP `maxFileBytes` description now says files are truncated, not
   skipped, matching the walker.
-
+- Ignore and include matching no longer compiles to a backtracking regular
+  expression. A crafted pattern such as repeated `**/` segments could hang the
+  process on an ordinary path (catastrophic backtracking); matching is now a
+  bounded dynamic program.
+- `**` is a globstar only as a whole path segment. Inside a segment
+  (`a**b.txt`) it now behaves like `*` and no longer crosses `/`, matching git.
+- Backslash escapes in ignore files are honoured: `\!important.txt`,
+  `\#notes.md`, `\*literal.txt`, and escaped trailing spaces match literally
+  instead of being read as negation, a comment, or a wildcard. A UTF-8 BOM at
+  the start of a `.gitignore` is stripped.
+- A trailing `/**` no longer hides a *file* that shares the directory's name;
+  it still matches the directory and everything inside it.
 - Oversized files are read up to `maxFileBytes` instead of being loaded into
   memory in full before truncation, so a huge unignored file cannot exhaust
   memory.

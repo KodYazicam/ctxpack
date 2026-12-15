@@ -251,7 +251,7 @@ Always skipped:
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 
-`--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, and `?` are supported.
+`--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, `?`, and `[...]` character classes are supported, and `\` escapes a literal character.
 
 ## Gitignore, nested rules, and symlinks
 
@@ -260,7 +260,7 @@ Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 3. Every nested `.gitignore` (a `pkg/.gitignore` that lists `generated.ts` only applies under `pkg/`).
 4. `--ignore` globs last.
 
-Rules follow git's own semantics: a pattern without a slash (`*.log`) matches at any depth, a pattern with a slash (`docs/*.md`) is anchored to the `.gitignore` that contains it, and nested files only apply below their directory. Directory-only rules (`node_modules/`) skip the directory and everything inside it, but keep a *file* that happens to share the name. Negations (`!.env.example`) work.
+Rules follow git's own semantics: a pattern without a slash (`*.log`) matches at any depth, a pattern with a slash (`docs/*.md`) is anchored to the `.gitignore` that contains it, and nested files only apply below their directory. Directory-only rules (`node_modules/`) skip the directory and everything inside it, but keep a *file* that happens to share the name. Negations (`!.env.example`) work. A `**` is a globstar only as a whole path segment (`a/**/b`, `**/x`); inside a segment (`a**b`) it is a regular `*` that does not cross `/`. Backslash escapes are honoured (`\!important.txt`, `\#notes.md`, `\*literal.txt`, and trailing `\ `), and `[...]` character classes match one character. Matching is done with a bounded dynamic program, not a backtracking regex, so a hostile `.gitignore` cannot stall a pack.
 
 Symlinks are followed only when their real path stays inside the requested root; loops, dangling links, and links that escape the root are skipped, so a malicious or accidental link farm cannot hang or widen the walker.
 

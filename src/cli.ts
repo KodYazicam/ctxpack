@@ -29,6 +29,7 @@ Options:
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable)
+      --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --dry-run            Print the keep/drop plan to stderr; write nothing
       --verbose            List every kept and dropped path on stderr
       --summary <file>     Write a JSON stats summary (files, tokens, redaction)
@@ -94,6 +95,7 @@ interface Args {
   tree: boolean;
   ignore: string[];
   include: string[];
+  maxFileBytes?: number;
   help: boolean;
   version: boolean;
   dryRun: boolean;
@@ -116,6 +118,11 @@ function parseArgs(argv: string[]): Args {
     verbose: false,
   };
   const rest = [...argv];
+  const value = (flag: string): string => {
+    const next = rest.shift();
+    if (next === undefined || next === "") throw new Error(`${flag} requires a value`);
+    return next;
+  };
   if (rest[0] && !rest[0].startsWith("-")) {
     args.root = rest.shift() as string;
   }
@@ -132,15 +139,15 @@ function parseArgs(argv: string[]): Args {
         break;
       case "-o":
       case "--out":
-        args.out = rest.shift();
+        args.out = value(token);
         break;
       case "-m":
       case "--max-tokens":
-        args.maxTokens = Number(rest.shift());
+        args.maxTokens = Number(value(token));
         break;
       case "-f":
       case "--format":
-        args.format = (rest.shift() ?? "markdown") as OutputFormat;
+        args.format = value(token) as OutputFormat;
         break;
       case "--no-redact":
         args.redact = false;
@@ -149,10 +156,13 @@ function parseArgs(argv: string[]): Args {
         args.tree = false;
         break;
       case "--ignore":
-        args.ignore.push(rest.shift() ?? "");
+        args.ignore.push(value(token));
         break;
       case "--include":
-        args.include.push(rest.shift() ?? "");
+        args.include.push(value(token));
+        break;
+      case "--max-file-bytes":
+        args.maxFileBytes = Number(value(token));
         break;
       case "--dry-run":
         args.dryRun = true;
@@ -161,7 +171,7 @@ function parseArgs(argv: string[]): Args {
         args.verbose = true;
         break;
       case "--summary":
-        args.summary = rest.shift();
+        args.summary = value(token);
         break;
       default:
         if (token.startsWith("-")) {
@@ -206,18 +216,46 @@ export function run(argv: string[]): number {
     console.error("--format must be markdown, xml, or json");
     return 1;
   }
+  if (
+    args.maxFileBytes !== undefined &&
+    (!Number.isInteger(args.maxFileBytes) || args.maxFileBytes <= 0)
+  ) {
+    console.error("--max-file-bytes must be a positive integer");
+    return 1;
+  }
 
-  const result = pack({
-    root: resolve(args.root),
-    maxTokens: args.maxTokens,
-    format: args.format,
-    extraIgnore: args.ignore.filter(Boolean),
-    include: args.include.filter(Boolean),
-    redact: args.redact,
-    tree: args.tree,
-  });
+  let result: ReturnType<typeof pack>;
+  try {
+    result = pack({
+      root: resolve(args.root),
+      maxTokens: args.maxTokens,
+      format: args.format,
+      extraIgnore: args.ignore.filter(Boolean),
+      include: args.include.filter(Boolean),
+      maxFileBytes: args.maxFileBytes,
+      redact: args.redact,
+      tree: args.tree,
+    });
+  } catch (error) {
+    console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
 
   const summary = `files=${result.files.length}  dropped=${result.dropped.length}  tokens≈${result.tokens}  redacted=${result.redactedCount}`;
+
+  if (args.verbose || args.dryRun) {
+    for (const file of result.files) {
+      console.error(`keep    ${file.path}  tokens≈${file.tokens}`);
+    }
+    for (const file of result.dropped) {
+      console.error(`drop    ${file.path}  tokens≈${file.tokens}`);
+    }
+  }
+
+  if (args.dryRun) {
+    console.error(`dry-run  ${summary}`);
+    return 0;
+  }
 
   if (args.summary) {
     const summaryPath = resolve(args.summary);
@@ -240,20 +278,6 @@ export function run(argv: string[]): number {
       "utf8",
     );
     console.error(`wrote ${summaryPath}`);
-  }
-
-  if (args.verbose || args.dryRun) {
-    for (const file of result.files) {
-      console.error(`keep    ${file.path}  tokens≈${file.tokens}`);
-    }
-    for (const file of result.dropped) {
-      console.error(`drop    ${file.path}  tokens≈${file.tokens}`);
-    }
-  }
-
-  if (args.dryRun) {
-    console.error(`dry-run  ${summary}`);
-    return 0;
   }
 
   if (args.out) {

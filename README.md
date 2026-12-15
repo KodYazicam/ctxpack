@@ -185,6 +185,7 @@ ctxpack mcp
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --include <glob>     Only include matching paths (repeatable)
+      --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --dry-run            Print keep/drop to stderr; write nothing
       --verbose            List every kept and dropped path
       --summary <file>     Write a JSON stats summary (files, tokens, redaction)
@@ -228,11 +229,13 @@ Symlinks are followed only when their real path stays inside the requested root;
 
 ## Token budget
 
-Tokens are an **estimate** (cl100k-ish heuristic). If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to file contents **plus** a small per-file fence overhead **plus** the header, so markdown wrappers do not secretly blow the window.
+Tokens are an **estimate** (cl100k-ish heuristic). If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
 
 Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops.
 
-A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`.
+A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`. Use `--max-file-bytes <n>` to change the limit; truncation never splits a multi-byte UTF-8 character.
+
+`--dry-run` writes nothing at all: no output file, and no `--summary` file either.
 
 ## Secret redaction
 

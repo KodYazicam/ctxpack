@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Reproducible demo project in [`examples/demo`](examples/demo/README.md): a tiny TypeScript fixture with a nested `.gitignore`, an ignored build artifact, and a README with the exact commands. A test packs it and asserts the kept and dropped paths, so the example cannot rot.
 - Secret patterns for Discord bot tokens, PyPI tokens (`pypi-…`), Postman API keys (`PMAK-…`), Shopify access tokens (`shpat_`, `shpca_`, `shppa_`, `shpss_`), Twilio API keys (`SK` + hex), and Azure Storage `AccountKey=` values.
 - MCP `diff_context` tool: compares two directories or JSON packs and returns
   the added, removed, and changed files plus the token delta, mirroring

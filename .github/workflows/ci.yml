@@ -28,3 +28,29 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run typecheck
+
+  # The runtime floor from package.json engines. Vitest 5 needs Node 22+, so
+  # this job builds and smoke-tests the CLI instead of running the suite; it
+  # fails if src/ starts depending on a newer Node API at runtime.
+  node20-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      # npm warns that some dev dependencies want a newer Node; that is fine,
+      # only the build and the CLI run in this job.
+      - run: npm ci
+      - run: npm run build
+      - run: node dist/cli.js --version
+      - name: Pack a fixture
+        run: |
+          fixture="$(mktemp -d)"
+          printf '# demo\n\nHello from the Node 20 smoke test.\n' > "$fixture/README.md"
+          mkdir -p "$fixture/src"
+          printf 'export const answer = 42;\n' > "$fixture/src/index.ts"
+          node dist/cli.js "$fixture" --dry-run --verbose
+          node dist/cli.js "$fixture" --format json -o "$fixture/out.json"
+          node -e 'const pack = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (!pack.files.some((f) => f.path === "src/index.ts")) process.exit(1);' "$fixture/out.json"

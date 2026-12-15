@@ -78,7 +78,7 @@ export function isIncluded(relPath: string, rules: IgnoreRule[]): boolean {
   const normalized = relPath.split(sep).join("/");
   let included = false;
   for (const rule of rules) {
-    if (matchesRule(rule, normalized, false)) included = !rule.negated;
+    if (matchesRule(rule, normalized, false, true)) included = !rule.negated;
   }
   return included;
 }
@@ -344,8 +344,19 @@ function classMatches(
  * Match a rule against a path. A rule may match an ancestor prefix of the
  * path (its descendants are ignored too), so the remainder is allowed. A
  * directory-only rule must match a directory, not the final file name.
+ *
+ * `allowPrefix` is the difference between a one-shot matcher and a walker:
+ * `isIgnored` answers "do these rules cover this path?" and lets a positive
+ * rule cover descendants. The walker already prunes a matched directory, so
+ * it needs the strict form: a rule must match the path itself, otherwise a
+ * negation under a traversed directory could never apply.
  */
-function matchesRule(rule: IgnoreRule, relPath: string, isDir: boolean): boolean {
+function matchesRule(
+  rule: IgnoreRule,
+  relPath: string,
+  isDir: boolean,
+  allowPrefix: boolean,
+): boolean {
   const parts = relPath.split("/").filter(Boolean);
   const lastIsGlobstar =
     rule.segments.length > 0 && rule.segments[rule.segments.length - 1].globstar;
@@ -380,13 +391,17 @@ function matchesRule(rule: IgnoreRule, relPath: string, isDir: boolean): boolean
       // negated rule does not match the directory itself: git only unignores
       // what the pattern covers, and `!foo/**` does not cover `foo`.
       if (k < parts.length) return true;
-      if (!rule.negated && isDir) return true;
+      if (allowPrefix && !rule.negated && isDir) return true;
     }
     return false;
   }
 
   for (let k = 0; k <= parts.length; k += 1) {
     if (!reachable[k]) continue;
+    if (!allowPrefix) {
+      if (k === parts.length && !(rule.directoryOnly && !isDir)) return true;
+      continue;
+    }
     // A positive rule also covers everything below a matched ancestor, which
     // is how git prunes an ignored directory. A negation only unignores the
     // exact path: git does not re-include children of a directory that a
@@ -402,9 +417,23 @@ export function isIgnored(relPath: string, rules: IgnoreRule[], isDir: boolean):
   const normalized = relPath.split(sep).join("/");
   let ignored = false;
   for (const rule of rules) {
-    if (matchesRule(rule, normalized, isDir)) ignored = !rule.negated;
+    if (matchesRule(rule, normalized, isDir, true)) ignored = !rule.negated;
   }
   return ignored;
+}
+
+/**
+ * Traversal-faithful ignore check used by the walker. Each path is judged on
+ * its own segments; an ancestor directory was already skipped when a rule
+ * matched it, so a positive rule must not exclude descendants a second time.
+ */
+export function isExcluded(relPath: string, rules: IgnoreRule[], isDir: boolean): boolean {
+  const normalized = relPath.split(sep).join("/");
+  let excluded = false;
+  for (const rule of rules) {
+    if (matchesRule(rule, normalized, isDir, false)) excluded = !rule.negated;
+  }
+  return excluded;
 }
 
 export function toRelative(root: string, abs: string): string {

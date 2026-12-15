@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  InMemoryTransport,
+  LATEST_PROTOCOL_VERSION,
+  type JSONRPCResponse,
+  type JSONRPCRequest,
+} from "@modelcontextprotocol/server";
+import {
   estimateTextTokens,
   packContext,
   packContextStats,
@@ -19,6 +25,57 @@ function fixture(): string {
     'export const AWS_KEY = "AKIAIOSFODNN7EXAMPLE";\nexport const value = 42;\n',
   );
   return root;
+}
+
+interface ToolCallResult {
+  content: Array<{ type: string; text?: string }>;
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+}
+
+async function connect(): Promise<{
+  request: (method: string, params?: Record<string, unknown>) => Promise<JSONRPCResponse>;
+  close: () => Promise<void>;
+}> {
+  const server = createMcpServer();
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await clientTransport.start();
+
+  let nextId = 1;
+  const pending = new Map<string | number, (message: JSONRPCResponse) => void>();
+  clientTransport.onmessage = (message) => {
+    if (!("id" in message) || message.id === undefined) return;
+    const resolve = pending.get(message.id);
+    if (!resolve) return;
+    pending.delete(message.id);
+    resolve(message as JSONRPCResponse);
+  };
+
+  const send = (message: JSONRPCRequest): Promise<void> => clientTransport.send(message);
+  const request = (method: string, params?: Record<string, unknown>): Promise<JSONRPCResponse> =>
+    new Promise((resolve, reject) => {
+      const id = nextId;
+      nextId += 1;
+      pending.set(id, resolve);
+      send({ jsonrpc: "2.0", id, method, params } as JSONRPCRequest).catch(reject);
+    });
+
+  const init = await request("initialize", {
+    protocolVersion: LATEST_PROTOCOL_VERSION,
+    capabilities: {},
+    clientInfo: { name: "ctxpack-test", version: "1.0.0" },
+  });
+  if (init.error) throw new Error(init.error.message);
+  await send({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+  return {
+    request,
+    close: async () => {
+      await server.close();
+      await clientTransport.close();
+    },
+  };
 }
 
 describe("mcp tools", () => {
@@ -73,5 +130,79 @@ describe("mcp tools", () => {
     const file = join(mkdtempSync(join(tmpdir(), "ctxpack-mcp-file-")), "a.txt");
     writeFileSync(file, "x");
     expect(() => scanSecrets({ root: file })).toThrow(/not a directory/);
+  });
+});
+
+describe("mcp protocol", () => {
+  it("lists, calls, and reports errors over the wire", async () => {
+    const client = await connect();
+    try {
+      const listed = await client.request("tools/list");
+      const tools = (listed.result as { tools: Array<{ name: string }> }).tools.map(
+        (tool) => tool.name,
+      );
+      expect(tools).toEqual(["pack_context", "estimate_tokens", "scan_secrets"]);
+
+      const estimated = await client.request("tools/call", {
+        name: "estimate_tokens",
+        arguments: { text: "hello world" },
+      });
+      const estimate = estimated.result as ToolCallResult;
+      expect(estimate.content[0]?.text).toBe("2");
+      expect(estimate.structuredContent?.tokens).toBe(2);
+
+      const scanned = await client.request("tools/call", {
+        name: "scan_secrets",
+        arguments: { text: 'password = "hunter2hunter2"' },
+      });
+      const scan = scanned.result as ToolCallResult;
+      expect(scan.structuredContent?.count).toBe(1);
+      expect(scan.content[0]?.text).not.toContain("hunter2hunter2");
+      expect(scan.content[0]?.text).toContain("[REDACTED]");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("packs a repository with stats", async () => {
+    const client = await connect();
+    try {
+      const root = fixture();
+      const packed = await client.request("tools/call", {
+        name: "pack_context",
+        arguments: { root, maxTokens: 2_000 },
+      });
+      const result = packed.result as ToolCallResult;
+      expect(result.structuredContent?.files).toBeGreaterThanOrEqual(2);
+      expect(result.structuredContent?.tokens).toBeGreaterThan(0);
+      expect(result.structuredContent?.root).toBe(root);
+      expect(result.content[0]?.text).toContain("# Context pack");
+      expect(result.content[0]?.text).not.toContain("AKIAIOSFODNN7EXAMPLE");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("returns an error result for a missing root and for text + root", async () => {
+    const client = await connect();
+    try {
+      const missing = await client.request("tools/call", {
+        name: "scan_secrets",
+        arguments: { root: "/does/not/exist" },
+      });
+      const missingResult = missing.result as ToolCallResult;
+      expect(missingResult.isError).toBe(true);
+      expect(missingResult.content[0]?.text).toContain("root does not exist");
+
+      const both = await client.request("tools/call", {
+        name: "scan_secrets",
+        arguments: { text: "x", root: "." },
+      });
+      const bothResult = both.result as ToolCallResult;
+      expect(bothResult.isError).toBe(true);
+      expect(bothResult.content[0]?.text).toContain("not both");
+    } finally {
+      await client.close();
+    }
   });
 });

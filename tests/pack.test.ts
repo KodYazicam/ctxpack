@@ -259,6 +259,22 @@ describe("cli", () => {
     expect(logs.join("\n")).toContain("pack_context");
   });
 
+  it("explains that mcp must be run as a server", () => {
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run(["mcp"]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("stdio server");
+  });
+
   it("dry-run writes nothing to stdout", () => {
     const root = fixture();
     const origErr = console.error;

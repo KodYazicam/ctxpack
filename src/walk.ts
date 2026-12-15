@@ -7,7 +7,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { join, extname, sep } from "node:path";
+import { join, extname, resolve, sep } from "node:path";
 import {
   compileIgnorePatterns,
   isIncluded,
@@ -51,6 +51,12 @@ export interface WalkOptions {
   extraIgnore?: string[];
   maxFileBytes?: number;
   include?: string[];
+  /**
+   * Absolute paths that must never be packed, e.g. the file the CLI is about
+   * to write. Applied before ignore/include rules so an explicit `--include`
+   * cannot bring them back.
+   */
+  skipPaths?: string[];
 }
 
 export interface FileEntry {
@@ -67,6 +73,7 @@ interface WalkContext {
   maxBytes: number;
   includeRules: IgnoreRule[] | undefined;
   extraRules: IgnoreRule[];
+  skipPaths: Set<string>;
   files: FileEntry[];
   seen: Set<string>;
 }
@@ -97,6 +104,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     maxBytes: options.maxFileBytes ?? 200_000,
     includeRules,
     extraRules,
+    skipPaths: new Set((options.skipPaths ?? []).map((path) => resolve(path))),
     files: [],
     seen: new Set(),
   };
@@ -139,6 +147,9 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext): void {
 
   for (const entry of entries) {
     const abs = join(dir, entry.name);
+    // The CLI points this at its own --out / --summary file: a previous run's
+    // output must not become part of the next pack.
+    if (context.skipPaths.size > 0 && context.skipPaths.has(resolve(abs))) continue;
     const rel = toRelative(context.root, abs);
     const symlink = entry.isSymbolicLink();
     let isDir = entry.isDirectory();

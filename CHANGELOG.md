@@ -21,8 +21,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `foo/**/` no longer re-excludes a file under `foo/sub` after
   `!foo/sub/` un-ignored that directory. Both cases match `git ls-files`, and
   the seeded differential test grew the two pattern combinations.
+- Packing a symlinked root honours the `.gitignore` files above it and
+  `.git/info/exclude` from the root's real location. git resolves the working
+  directory before looking for the repository; the walker used the link path
+  and silently missed those rules.
+- `--changed` and `--staged` work in a repository before its first commit:
+  a working-tree diff uses the empty tree (everything is new) and a staged
+  diff compares the index without requiring `HEAD`, matching git.
+- Piping the output into a consumer that exits early (`ctxpack . | head`)
+  exits quietly instead of crashing with an unhandled `EPIPE` stack trace.
+- `--out` and `--summary` pointing at the same file is an error instead of
+  silently replacing the context pack with the stats JSON.
 - The GitHub Action rejects `out` and `summary` pointing at the same file
   instead of replacing the context pack with the stats JSON.
+- The GitHub Action reads an explicitly empty boolean input as its documented
+  default; an empty `fail-on-secrets` no longer turns the CI guard on.
+- `pack()` reports secrets and redaction counts only for files that reached
+  the output, so a secret in a file dropped by the token budget no longer
+  inflates `result.secrets`, `redactedCount`, or the MCP `pack_context` stats.
+- `findSecrets()` scans the whole text like `redactSecrets()` instead of one
+  line at a time, so a secret split across lines is detected and
+  `--fail-on-secrets`, `scan_secrets`, and the stats secret count agree with
+  what redaction removes. Line numbers stay correct and the snippet never
+  echoes the matched value.
+- `ctxpack diff` packs a directory side without a token budget, so every file
+  is compared. The old 80k default dropped files by rank and could report
+  phantom added/removed entries after a small edit. `readSnapshot()` accepts
+  an optional `maxTokens` for a deliberately budgeted view.
+- `ctxpack diff` accepts `--` before a path that starts with `-`.
+- `readSnapshot()` validates a JSON pack's `tokens` and `size` metadata
+  (finite, non-negative numbers) instead of trusting arbitrary values.
+- `scanSecrets()` rejects `text` and `root` together at the library boundary,
+  not only in the MCP tool handler.
 
 ## [1.2.1] - 2026-12-16
 

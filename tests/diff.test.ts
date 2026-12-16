@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { diffSnapshots, formatDiff, readSnapshot } from "../src/diff.js";
 import { pack } from "../src/pack.js";
 import { run } from "../src/cli.js";
+import { diffContext } from "../src/mcp-tools.js";
 
 function project(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "ctxpack-diff-"));
@@ -85,6 +86,32 @@ describe("readSnapshot", () => {
     const root = project(files);
     expect(readSnapshot(root).files).toHaveLength(5);
     expect(readSnapshot(root, { maxTokens: 60 }).files.length).toBeLessThan(5);
+  });
+
+  it("forwards walker filters to a directory side", () => {
+    const root = project({
+      "src/a.ts": "export const a = 1;\n",
+      "src/a.test.ts": "export const t = 1;\n",
+      "docs/b.md": "# b\n",
+      "dist/bundle.js": "generated();\n",
+    });
+    const paths = (options: Parameters<typeof readSnapshot>[1]): string[] =>
+      readSnapshot(root, options)
+        .files.map((file) => file.path)
+        .sort();
+
+    expect(paths({ include: ["src/**"] })).toEqual(["src/a.test.ts", "src/a.ts"]);
+    expect(paths({ ignore: ["*.test.ts", "docs/**"] })).toEqual(["src/a.ts"]);
+    // dist/ is a built-in ignore: an include cannot bring it back, but
+    // defaultIgnores: false can.
+    expect(paths({ include: ["dist/**"] })).toEqual([]);
+    expect(paths({ include: ["dist/**"], defaultIgnores: false })).toEqual(["dist/bundle.js"]);
+
+    const truncated = readSnapshot(project({ "big.txt": "a".repeat(1000) }), {
+      maxFileBytes: 10,
+    }).files[0];
+    expect(truncated.size).toBe(1000);
+    expect(truncated.content).toContain("[truncated by ctxpack]");
   });
 
   it("rejects missing paths, malformed JSON, and non-pack JSON", () => {
@@ -240,5 +267,39 @@ describe("ctxpack diff command", () => {
     expect(capture(["diff", root, root, "--bogus"]).code).toBe(1);
     expect(capture(["diff", root, join(root, "missing")]).code).toBe(1);
     expect(capture(["diff", root, bad]).code).toBe(1);
+  });
+
+  it("applies walker filters to directory sides", () => {
+    const before = project({ "src/a.ts": "one\n", "docs/b.md": "# b\n", "gone.test.ts": "x\n" });
+    const after = project({ "src/a.ts": "two\n", "docs/b.md": "# b2\n", "new.test.ts": "y\n" });
+
+    const { code, stdout } = capture(["diff", before, after, "--include", "src/**", "--json"]);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout);
+    expect(parsed.changed.map((change: { path: string }) => change.path)).toEqual(["src/a.ts"]);
+    expect(parsed.added).toEqual([]);
+    expect(parsed.removed).toEqual([]);
+    expect(parsed.before.files).toBe(1);
+    expect(parsed.after.files).toBe(1);
+
+    // --ignore and --max-file-bytes reach both sides.
+    const ignored = JSON.parse(
+      capture(["diff", before, after, "--ignore", "docs/**", "--json"]).stdout,
+    );
+    expect(ignored.before.files).toBe(2);
+    expect(ignored.after.files).toBe(2);
+
+    // A flag that needs a value or a bad cap is rejected.
+    expect(capture(["diff", before, after, "--include"]).code).toBe(1);
+    expect(capture(["diff", before, after, "--max-file-bytes", "0"]).code).toBe(1);
+    expect(capture(["diff", before, after, "--json=1"]).code).toBe(1);
+  });
+
+  it("exposes the filters through the MCP helper", () => {
+    const before = project({ "src/a.ts": "one\n", "docs/b.md": "# b\n" });
+    const after = project({ "src/a.ts": "two\n", "docs/b.md": "# b2\n" });
+    const output = diffContext({ before, after, include: ["src/**"] });
+    expect(output.diff.changed.map((change) => change.path)).toEqual(["src/a.ts"]);
+    expect(output.report).toContain("changed  src/a.ts");
   });
 });

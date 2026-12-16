@@ -153,7 +153,7 @@ The server exposes five local-only tools:
 | `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
 | `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. |
-| `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. |
+| `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. Accepts `before`, `after`, `include`, `ignore`, `maxFileBytes`, and `defaultIgnores` (the filters apply to directory sides). |
 | `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 
 Example client configuration:
@@ -219,7 +219,7 @@ Outputs: `tokens`, `files`, and `summary`.
 ```text
 ctxpack [dir] [options]
 ctxpack mcp
-ctxpack diff <before> <after> [--json]
+ctxpack diff <before> <after> [options]
 ctxpack stats [dir] [--json] [--top <n>]
 
   mcp                      Start the stdio MCP server (see above)
@@ -341,9 +341,10 @@ Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `fail
 ctxpack diff ./before ./after
 ctxpack diff old-pack.json new-pack.json --json
 ctxpack diff -- ./before ./-after
+ctxpack diff ./before ./after --include 'src/**' --ignore '**/*.test.ts'
 ```
 
-Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The same comparison is available to agents as the `diff_context` MCP tool. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
+Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The walker filters (`--include`, `--ignore`, `--max-file-bytes`, `--no-default-ignores`) apply to directory sides; a JSON pack already carries the filters it was written with. The same comparison is available to agents as the `diff_context` MCP tool, with the same inputs. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
 
 ## Repository stats
 

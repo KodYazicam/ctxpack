@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--split-tokens` over many large files went from quadratic (100 files took
   101 s) to proportional to the files that fit.
 
+### Fixed
+
+- A split run removes the leftover parts of a previous, larger series once
+  the new parts are written. Only files that are recognizably ctxpack output
+  are deleted; an unrelated file with the same numbered name survives, and a
+  failed run deletes nothing.
+
 ### Security
 
 - Secret scanning and redaction stay linear on long single-line files: the

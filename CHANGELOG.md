@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Unquoted `key: value` assignments (YAML) are redacted when the key is
+  secret-named, exactly like `key=value` already was.
+- GitLab token prefixes beyond `glpat-` (`glptt-`, `glrt-`, `gloas-`,
+  `gldt-`, `glsoat-`, `glcbt-`, `glft-`, `glimt-`) are redacted.
+
 ### Fixed
 
 - Ignore matching works on UTF-8 bytes like git's wildmatch: `?` and `[...]`
   classes consume one byte, so a multi-byte character needs several of them.
   Previously `?.txt` hid `é.txt`, which git keeps.
+- Public SSH keys (`id_rsa.pub`, `id_ed25519.pub`, …) are packed again: only
+  the private halves stay in the secret-file denylist.
 
 ## [1.6.0] - 2026-12-16
 

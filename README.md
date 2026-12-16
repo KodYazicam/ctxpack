@@ -305,7 +305,7 @@ Always skipped:
 | --- | --- |
 | `node_modules/`, `.git/`, `dist/`, `build/`, `coverage/`, `.next/` | Noise |
 | `.venv/`, `__pycache__/`, lockfiles (`package-lock.json`, `Cargo.lock`, `go.sum`, …) | Noise |
-| `.env`, `.env.*` (except templates), `.envrc`, `*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `credentials.json` | Secrets (hard denylist; symlink targets are checked too) |
+| `.env`, `.env.*` (except templates), `.envrc`, `*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*` (a `.pub` is a public key and is kept), `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `credentials.json` | Secrets (hard denylist; symlink targets are checked too) |
 | Binaries (png, pdf, wasm, fonts, archives) | Not text |
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
@@ -462,7 +462,7 @@ On by default. Patterns:
 
 - AWS access keys (`AKIA…`)
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
-- GitLab personal access tokens (`glpat-…`)
+- GitLab tokens (`glpat-`, `glptt-`, `glrt-`, `gloas-`, `gldt-`, `glsoat-`, `glcbt-`, `glft-`, `glimt-`)
 - OpenAI-like keys (`sk-` 32+, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
 - Hugging Face tokens (`hf_…`)
@@ -482,8 +482,8 @@ On by default. Patterns:
 - Azure Storage account keys (`AccountKey=…`)
 - PEM private keys
 - Generic secret-named assignments, quoted or unquoted (`password=`,
-  `DB_PASSWORD=`, `"api_key": "…"`, `token: "…"`); the value must be at least
-  8 characters
+  `DB_PASSWORD=`, `password: …` in YAML, `"api_key": "…"`, `token: "…"`); the
+  value must be at least 8 characters
 - URL credentials (`postgres://user:<password>@host`): only the password is
   redacted
 - `Authorization: Basic …` and `Authorization: Bearer …` headers

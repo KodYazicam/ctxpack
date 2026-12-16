@@ -1,0 +1,3 @@
+PRIVATE-TOKEN: glptt-{{a:20}}
+===== expected =====
+PRIVATE-TOKEN: [REDACTED]

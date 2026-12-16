@@ -20,7 +20,7 @@ Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 
 - AWS access keys (`AKIA…`) and secret access key assignments
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
-- GitLab personal access tokens (`glpat-…`)
+- GitLab tokens (`glpat-`, `glptt-`, `glrt-`, `gloas-`, and the other `gl*` prefixes)
 - OpenAI keys (`sk-…`, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
 - Hugging Face tokens (`hf_…`)
@@ -35,8 +35,8 @@ Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 - Discord bot tokens, PyPI tokens (`pypi-…`), Postman API keys (`PMAK-…`), Shopify access tokens (`shpat_…`), Twilio API keys (`SK` + hex), and Azure Storage `AccountKey=` values
 - PEM private keys
 - Generic secret-named assignments, quoted or unquoted (`password=`,
-  `DB_PASSWORD=`, `"api_key": "…"`, `token: "…"`), with values of at least
-  8 characters
+  `DB_PASSWORD=`, `password: …` in YAML, `"api_key": "…"`, `token: "…"`), with
+  values of at least 8 characters
 - URL credentials (`postgres://user:<password>@host`): only the password is
   redacted
 - `Authorization: Basic …` and `Authorization: Bearer …` headers
@@ -47,9 +47,10 @@ Placeholders are skipped: `changeme`, `your_*`, `<...>`, `${...}`,
 Separately, files with secret-bearing names are never packed by filename:
 `.env`, `.env.*` (except `.example`, `.sample`, `.template`), `.envrc`,
 `*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`,
-`id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`,
-`.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, and
-`credentials.json`. A file symlink is judged by its target name too. This
+`id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*` (a `.pub` is a public key and
+is kept), `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`, `.htpasswd`,
+`.git-credentials`, and `credentials.json`. A file symlink is judged by its
+target name too. This
 denylist applies regardless of `defaultIgnores`, `--include`, `--ignore`,
 or the surface (CLI, MCP, GitHub Action). Only the CLI exposes
 `--allow-secret-files`, and it warns on stderr.

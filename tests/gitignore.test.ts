@@ -133,6 +133,22 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("x.txt", rulesFrom("[[:nope:]].txt\n"), false)).toBe(false);
   });
 
+  it("handles escaped characters inside a class", () => {
+    const member = rulesFrom("[a\\-z].txt\n");
+    expect(isIgnored("-.txt", member, false)).toBe(true);
+    expect(isIgnored("m.txt", member, false)).toBe(false);
+
+    // The range end may be escaped too: [a-\z] is the range a..z.
+    const rangeEnd = rulesFrom("[a-\\z].txt\n");
+    expect(isIgnored("m.txt", rangeEnd, false)).toBe(true);
+    expect(isIgnored("1.txt", rangeEnd, false)).toBe(false);
+
+    const bracket = rulesFrom("[a\\]].txt\n");
+    expect(isIgnored("a.txt", bracket, false)).toBe(true);
+    expect(isIgnored("].txt", bracket, false)).toBe(true);
+    expect(isIgnored("b.txt", bracket, false)).toBe(false);
+  });
+
   it("handles unterminated and edge-case character classes", () => {
     const rules = rulesFrom("file[abc.txt\n[a-]x.txt\n");
     expect(isIgnored("file[abc.txt", rules, false)).toBe(true);

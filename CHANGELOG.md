@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and line, never the matched value. `--json` and `--sarif` are mutually
   exclusive, `--limit` caps the results, and the run's `properties` records the
   total hit count and whether it was truncated.
+- The GitHub Action exposes `ignore-file`, matching the newly added CLI flag.
 
 ### Fixed
 
@@ -124,6 +125,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`\n`, `\r`, `\t`) and in the XML `path` attribute (`&#10;`, `&#13;`,
   `&#9;`). A file whose name contains a fence or a newline can no longer break
   the pack's structure, and an XML parser can no longer normalize the path.
+- The token-estimation docs no longer promise `cl100k_base`: with `tiktoken`
+  installed, `estimateTokens` prefers gpt-4o's `o200k_base` encoder and falls
+  back to `cl100k_base`.
 
 ## [1.2.1] - 2026-12-16
 

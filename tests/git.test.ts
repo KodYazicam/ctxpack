@@ -71,6 +71,18 @@ describe("changedFiles", () => {
     expect(changedFiles({ root, staged: true, ref: "HEAD" })).toEqual(["a.txt"]);
   });
 
+  it("works before the first commit", () => {
+    const root = repo();
+    write(root, "a.txt", "a\n");
+    write(root, "sub/b.txt", "b\n");
+    // No HEAD yet: every file is new, and a staged comparison still works.
+    expect(changedFiles({ root })).toEqual(["a.txt", "sub/b.txt"]);
+    write(root, "staged.txt", "s\n");
+    git(root, "add", "staged.txt");
+    expect(changedFiles({ root, staged: true })).toEqual(["staged.txt"]);
+    expect(changedFiles({ root, staged: true, ref: "HEAD" })).toEqual(["staged.txt"]);
+  });
+
   it("scopes paths to a packed subdirectory", () => {
     const root = repo();
     write(root, "outside.txt", "o\n");
@@ -194,6 +206,18 @@ describe("cli changed-file flags", () => {
     expect(errors).toContain("changed 2 file(s) vs HEAD");
     expect(errors).toContain("keep    base.ts");
     expect(errors).toContain("keep    fresh.ts");
+  });
+
+  it("packs a repository before its first commit", () => {
+    const root = repo();
+    write(root, "a.ts", "export const a = 1;\n");
+    const changed = runVerbose(root, "--changed");
+    expect(changed.code).toBe(0);
+    expect(changed.errors).toContain("keep    a.ts");
+    git(root, "add", "a.ts");
+    const staged = runVerbose(root, "--staged");
+    expect(staged.code).toBe(0);
+    expect(staged.errors).toContain("keep    a.ts");
   });
 
   it("rejects contradictory flags and bad refs", () => {

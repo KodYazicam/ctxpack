@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ctxpack secrets [dir]` is the CLI counterpart of the MCP `scan_secrets`
+  tool: it lists secret-like hits as `path:line  kind  redacted-snippet`
+  without writing a pack. `--json` prints the structured result, `--limit`
+  caps the hits, and `--fail-on-secrets` exits 1 when anything was found.
+- `scanSecrets()` accepts `defaultIgnores`, matching the other walker-based
+  helpers.
 - MCP `stats_context` tool: summarizes what a pack would contain (files,
   bytes, estimated tokens, secret-like hits, per-extension breakdown, largest
   files) without rendering it. It accepts the same `include`, `ignore`, and

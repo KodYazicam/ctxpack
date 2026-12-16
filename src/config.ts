@@ -19,6 +19,8 @@ export interface CtxpackConfig {
   splitTokens?: number;
   /** Extra ignore files, resolved relative to the config file. */
   ignoreFiles?: string[];
+  /** Path-list files of exact relative paths to keep, resolved relative to the config file. */
+  filesFrom?: string[];
   /** Text prepended to the pack (an instruction or note for the model). */
   header?: string;
 }
@@ -39,6 +41,7 @@ export const CONFIG_KEYS = [
   "include",
   "ignore",
   "ignoreFiles",
+  "filesFrom",
   "maxFileBytes",
   "splitTokens",
   "header",
@@ -135,6 +138,7 @@ export function loadConfig(path: string): CtxpackConfig {
       case "include":
       case "ignore":
       case "ignoreFiles":
+      case "filesFrom":
         if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item === "")) {
           throw new Error(`${path}: ${key} must be an array of non-empty strings`);
         }

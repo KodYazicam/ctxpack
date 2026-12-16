@@ -32,6 +32,13 @@ const maxFileBytesSchema = z
   .optional()
   .describe("Truncate files larger than this many bytes. Default: 200000.");
 
+const filesSchema = z
+  .array(z.string())
+  .optional()
+  .describe(
+    "Keep only these exact paths, relative to root (no globs). Composes with since/staged by intersection.",
+  );
+
 function errorResult(error: unknown): CallToolResult {
   const message = error instanceof Error ? error.message : String(error);
   return {
@@ -93,6 +100,7 @@ export function createMcpServer(): McpServer {
           .boolean()
           .optional()
           .describe("Only pack staged files; combine with since to compare the index to a ref."),
+        files: filesSchema,
         header: z
           .string()
           .optional()
@@ -184,6 +192,7 @@ export function createMcpServer(): McpServer {
           .boolean()
           .optional()
           .describe("Only scan staged files; combine with since to compare the index to a ref."),
+        files: filesSchema,
         limit: z
           .number()
           .int()
@@ -323,6 +332,7 @@ export function createMcpServer(): McpServer {
           .boolean()
           .optional()
           .describe("Only scan staged files; combine with since to compare the index to a ref."),
+        files: filesSchema,
       }),
       outputSchema: z.object({
         root: z.string(),

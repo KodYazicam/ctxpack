@@ -71,7 +71,7 @@ import { pack } from "@kodyazicam/ctxpack";
 
 Pasting a zip into a chat window dumps `node_modules`, lockfiles, binaries, and secrets. `ctxpack` does the boring part:
 
-- skips gitignored files (root **and** nested `.gitignore`), binaries, lockfiles, and `.env` (keeps `.env.example`)
+- skips gitignored files (root **and** nested `.gitignore`), binaries, lockfiles, and secret files (`.env`, keys, credentials; keeps `.env.example`)
 - estimates tokens of the **rendered** pack (fences + tree + attribution count against the budget)
 - redacts AWS, GitHub, OpenAI (`sk-` / `sk-proj-` / `sk-svcacct-`), Anthropic, Stripe, Slack, and PEM private keys
 - emits **markdown**, **xml** (Anthropic-style), or **json**
@@ -158,6 +158,8 @@ The server exposes five local-only tools:
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. Accepts `before`, `after`, `include`, `ignore`, `maxFileBytes`, and `defaultIgnores` (the filters apply to directory sides). |
 | `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, and `files`. |
 
+`defaultIgnores` only controls the noise list; secret files are always skipped, and no MCP tool has a bypass.
+
 Example client configuration:
 
 ```json
@@ -236,6 +238,8 @@ To review only what a pull request touches, scope the pack to the diff. On a `pu
 
 Outputs: `tokens`, `files`, and `summary`.
 
+Secret files are always skipped by the action; there is no input to re-enable them.
+
 ## CLI reference
 
 ```text
@@ -263,8 +267,10 @@ ctxpack secrets [dir] [options]
       --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --include <glob>     Only include matching paths (repeatable)
       --files-from <file> Only pack paths listed in a file (repeatable; - is stdin)
-      --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
+      --no-default-ignores Disable built-in ignores (dist/, lockfiles, …)
       --default-ignores    Re-enable built-in ignores (default)
+      --allow-secret-files Pack .env and key files too (bypasses the
+                           secret-file denylist; handle the output as secret)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --split-tokens <n>   Write out.1, out.2, … each at most n tokens (needs --out)
       --header <text>      Prepend a header or instruction to the output
@@ -299,12 +305,12 @@ Always skipped:
 | --- | --- |
 | `node_modules/`, `.git/`, `dist/`, `build/`, `coverage/`, `.next/` | Noise |
 | `.venv/`, `__pycache__/`, lockfiles (`package-lock.json`, `Cargo.lock`, `go.sum`, …) | Noise |
-| `.env`, `.env.*` | Secrets |
+| `.env`, `.env.*` (except templates), `.envrc`, `*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `credentials.json` | Secrets (hard denylist; symlink targets are checked too) |
 | Binaries (png, pdf, wasm, fonts, archives) | Not text |
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.
 
-`--no-default-ignores` disables only the built-in list above (not `.gitignore` or `--ignore`). Useful when you really want a generated `dist/` file or a lockfile: combine it with a narrow `--include`, e.g. `ctxpack . --include 'dist/bundle.js' --no-default-ignores`. Without a narrow include it will happily walk `node_modules/` and pack `.env`; redaction is still on by default.
+`--no-default-ignores` disables only the built-in noise list above (not `.gitignore` or `--ignore`, and not the secret-file denylist). Useful when you really want a generated `dist/` file or a lockfile: combine it with a narrow `--include`, e.g. `ctxpack . --include 'dist/bundle.js' --no-default-ignores`. Without a narrow include it will happily walk `node_modules/`. Secret files stay excluded whatever `defaultIgnores`, `--include`, `--ignore`, or a negation says; `--allow-secret-files` is the CLI-only escape hatch and prints a warning.
 
 `--include src/** --include README.md` is a whitelist: only matching paths are packed. Include globs follow `.gitignore` semantics: `*.ts` matches at every depth, while a pattern containing `/` (`src/**/*.ts`, `docs/*.md`) is anchored to the root. `*`, `**`, `?`, and `[...]` character classes are supported, and `\` escapes a literal character. A `!` pattern excludes again; the last matching pattern wins and nothing is included by default, so `--include 'src/**' --include '!src/vendor/**'` packs `src` without `vendor`.
 
@@ -475,9 +481,19 @@ On by default. Patterns:
 - Twilio API keys (`SK` + hex)
 - Azure Storage account keys (`AccountKey=…`)
 - PEM private keys
-- Generic quoted `password=` / `api_key=` assignments
+- Generic secret-named assignments, quoted or unquoted (`password=`,
+  `DB_PASSWORD=`, `"api_key": "…"`, `token: "…"`); the value must be at least
+  8 characters
+- URL credentials (`postgres://user:<password>@host`): only the password is
+  redacted
+- `Authorization: Basic …` and `Authorization: Bearer …` headers
+
+Placeholders are left alone: `changeme`, `your_*`, `<...>`, `${...}`,
+`process.env.*`, and `xxxx`.
 
 Use `--no-redact` only on a machine you trust. The CLI still prints a warning if matches were found. See [SECURITY.md](./SECURITY.md).
+
+Redaction is regex-based and the filename denylist only knows common names. A secret split across strings, assembled at runtime, or deliberately obfuscated can still get through, and an unusual secret filename is only covered by content redaction. If a file must never leave the machine, `--ignore` it.
 
 To see where secret-like values are without writing a pack, run `ctxpack secrets [dir]` (the CLI counterpart of the MCP `scan_secrets` tool):
 

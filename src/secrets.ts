@@ -7,6 +7,18 @@ export interface SecretHit {
 const REDACTED = "[REDACTED]";
 
 /**
+ * A pattern either redacts its whole match (the default) or decides what to
+ * keep. The second form is needed for a URL, where only the password is a
+ * secret, and for `KEY=value` assignments, where the key is useful context.
+ * Returning null means "this looks like a placeholder": no hit, no count.
+ */
+interface SecretPattern {
+  kind: string;
+  regex: RegExp;
+  replace?: (match: string, groups: string[]) => string | null;
+}
+
+/**
  * A PEM private key is only a secret as a whole block: redacting the
  * `BEGIN` header alone leaves the key material in the output. The
  * backreference keeps BEGIN and END paired; without an END (a truncated
@@ -15,7 +27,32 @@ const REDACTED = "[REDACTED]";
 const PEM_PRIVATE_KEY =
   /-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:-----END \1-----|$)/g;
 
-const PATTERNS: Array<{ kind: string; regex: RegExp }> = [
+/**
+ * A key is secret-named when one of these words is a whole part of it:
+ * `DB_PASSWORD`, `api-key`, `client_secret`, `GITHUB_TOKEN`. The lookarounds
+ * reject a word glued to more letters (`tokenizer`, `authorization`) while
+ * still accepting `_`/`-`/`.` separators.
+ */
+const SENSITIVE_KEY_WORD = "api[_-]?key|secret|password|passwd|token|auth";
+const SENSITIVE_KEY_BODY = `[A-Za-z0-9_.-]*(?<![A-Za-z])(?:${SENSITIVE_KEY_WORD})(?![A-Za-z])[A-Za-z0-9_.-]*`;
+
+/** Values that name a secret instead of holding one. */
+export function isPlaceholderSecret(value: string): boolean {
+  const trimmed = value.trim().replace(/^["'`]/, "").replace(/["'`]$/, "");
+  if (trimmed === "") return true;
+  if (/^(?:changeme|change[_-]?me|placeholder|example|dummy|redacted)$/i.test(trimmed)) {
+    return true;
+  }
+  if (/^your[_-]/i.test(trimmed)) return true;
+  if (/^<.*>$/.test(trimmed)) return true;
+  if (/^\$\{.*\}$/.test(trimmed)) return true;
+  if (/^process\.env\./i.test(trimmed)) return true;
+  if (/^x{4,}$/i.test(trimmed)) return true;
+  if (/^\[REDACTED\]$/.test(trimmed)) return true;
+  return false;
+}
+
+const PATTERNS: SecretPattern[] = [
   { kind: "private-key", regex: PEM_PRIVATE_KEY },
   { kind: "aws-access-key", regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { kind: "aws-secret-key", regex: /\b(?:aws)?[_-]?secret[_-]?access[_-]?key\b\s*[:=]\s*['"][A-Za-z0-9/+=]{40}['"]/gi },
@@ -52,9 +89,38 @@ const PATTERNS: Array<{ kind: string; regex: RegExp }> = [
   { kind: "azure-storage-key", regex: /\bAccountKey\s*=\s*[A-Za-z0-9+/]{86}==/g },
   { kind: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
   {
+    kind: "url-password",
+    regex: /\b([a-z][a-z0-9+.-]*:\/\/[^\s/:@]*):([^\s/@]+)@/gi,
+    replace: (match, [prefix, password]) =>
+      isPlaceholderSecret(password) ? null : `${prefix}:${REDACTED}@`,
+  },
+  {
+    kind: "authorization",
+    regex: /\b(Authorization\s*[:=]\s*)(["']?)(Basic|Bearer)(\s+)([^\s"']{8,})\2/gi,
+    replace: (match, [prefix, quote, scheme, space, value]) =>
+      isPlaceholderSecret(value)
+        ? null
+        : `${prefix}${quote}${scheme}${space}${REDACTED}${quote}`,
+  },
+  {
     kind: "generic-secret",
-    regex:
-      /\b(?:api[_-]?key|secret|password|token|passwd|auth)\b\s*[:=]\s*['"](?!\[REDACTED\])[^'"]{8,}['"]/gi,
+    regex: new RegExp(
+      `(["']?)(${SENSITIVE_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])([^"'\\n]{8,})\\4`,
+      "gi",
+    ),
+    replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
+      isPlaceholderSecret(value)
+        ? null
+        : `${keyQuote}${key}${keyQuote}${separator}${valueQuote}${REDACTED}${valueQuote}`,
+  },
+  {
+    kind: "env-secret",
+    regex: new RegExp(
+      `(?<![A-Za-z0-9_])(${SENSITIVE_KEY_BODY})(\\s*=\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:["'\`;,\\]})]|#.*)?\\r?$)`,
+      "gim",
+    ),
+    replace: (match, [key, separator, value]) =>
+      isPlaceholderSecret(value) ? null : `${key}${separator}${REDACTED}`,
   },
 ];
 
@@ -69,7 +135,8 @@ export function findSecrets(content: string): SecretHit[] {
   }
   const hits: Array<SecretHit & { order: number }> = [];
   const seen = new Set<string>();
-  PATTERNS.forEach(({ kind, regex }, order) => {
+  PATTERNS.forEach((pattern, order) => {
+    const { regex } = pattern;
     regex.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(content)) !== null) {
@@ -77,6 +144,7 @@ export function findSecrets(content: string): SecretHit[] {
         regex.lastIndex += 1;
         continue;
       }
+      if (replacementFor(pattern, match[0], match.slice(1).map(String)) === null) continue;
       const line = lineNumber(lineStarts, match.index);
       // One hit per pattern per line, like the old line-by-line scan.
       const key = `${line}:${order}`;
@@ -84,7 +152,7 @@ export function findSecrets(content: string): SecretHit[] {
         seen.add(key);
         hits.push({
           line,
-          kind,
+          kind: pattern.kind,
           snippet: snippetForMatch(content, match.index, match[0].length),
           order,
         });
@@ -107,14 +175,24 @@ function lineNumber(lineStarts: number[], index: number): number {
   return high + 1;
 }
 
+function replacementFor(pattern: SecretPattern, match: string, groups: string[]): string | null {
+  if (!pattern.replace) return REDACTED;
+  return pattern.replace(match, groups);
+}
+
 export function redactSecrets(content: string): { text: string; count: number } {
   let count = 0;
   let text = content;
-  for (const { regex } of PATTERNS) {
-    regex.lastIndex = 0;
-    text = text.replace(regex, () => {
+  for (const pattern of PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    text = text.replace(pattern.regex, (...args: unknown[]) => {
+      const match = String(args[0]);
+      // The last two arguments are the offset and the whole input.
+      const groups = args.slice(1, args.length - 2).map(String);
+      const replacement = replacementFor(pattern, match, groups);
+      if (replacement === null) return match;
       count += 1;
-      return REDACTED;
+      return replacement;
     });
   }
   return { text, count };

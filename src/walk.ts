@@ -57,11 +57,18 @@ export interface WalkOptions {
   maxFileBytes?: number;
   include?: string[];
   /**
-   * Apply the built-in noise ignores (node_modules, dist, lockfiles, .env…).
-   * Defaults to true; `.gitignore` and `extraIgnore` always apply. Set false
+   * Apply the built-in noise ignores (node_modules, dist, lockfiles).
+   * Defaults to true; `.gitignore` and `extraIgnore` always apply. Secret
+   * files are filtered by the packing surfaces above this walker. Set false
    * together with a narrow `include` to reach a generated file.
    */
   defaultIgnores?: boolean;
+  /**
+   * CLI-only escape hatch: when true, the walker's legacy default entries for
+   * .env files are not applied. The packing surfaces still enforce the hard
+   * secret-file denylist unless they also pass this.
+   */
+  allowSecretFiles?: boolean;
   /**
    * Absolute paths that must never be packed, e.g. the file the CLI is about
    * to write. Applied before ignore/include rules so an explicit `--include`
@@ -79,6 +86,11 @@ export interface WalkOptions {
 export interface FileEntry {
   path: string;
   absPath: string;
+  /**
+   * Resolved target when this entry came through a file symlink. The path is
+   * the link's name, so name-based filters must look at both.
+   */
+  realPath?: string;
   size: number;
   content: string;
   truncated: boolean;
@@ -124,7 +136,9 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   // location, which is the path git itself sees after getcwd().
   const ancestorRules = loadAncestorIgnoreRules(rootReal);
   const rules = [
-    ...(options.defaultIgnores !== false ? defaultIgnoreRules() : []),
+    ...(options.defaultIgnores !== false
+      ? defaultIgnoreRules(options.allowSecretFiles !== true)
+      : []),
     ...ancestorRules,
     ...loadIgnoreRules(root, { defaults: false }),
   ];
@@ -263,6 +277,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       }
       continue;
     }
+    let linkTarget: string | undefined;
     if (symlink) {
       // Follow file links only when they stay inside the requested root.
       let target: string;
@@ -274,6 +289,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       if (!isWithin(context.rootReal, target)) continue;
       // Another name for the file we are about to write is still that file.
       if (context.skipRealPaths.has(target)) continue;
+      linkTarget = target;
     }
     if (context.onlyPaths && !context.onlyPaths.has(rel)) continue;
     if (context.includeRules && !isIncluded(rel, context.includeRules)) continue;
@@ -299,6 +315,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
     context.files.push({
       path: rel,
       absPath: abs,
+      ...(linkTarget === undefined ? {} : { realPath: linkTarget }),
       size: stat.size,
       content: raw.subarray(0, end).toString("utf8"),
       truncated,

@@ -1,0 +1,3 @@
+tskey-auth-{{a:20}}
+===== expected =====
+[REDACTED]

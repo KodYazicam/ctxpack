@@ -1,0 +1,4 @@
+-----BEGIN {{EC}} PRIVATE KEY-----
+AAAA
+===== expected =====
+[REDACTED]

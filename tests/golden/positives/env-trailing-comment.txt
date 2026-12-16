@@ -1,0 +1,3 @@
+DB_PASSWORD=hunter2hunter2 # local
+===== expected =====
+DB_PASSWORD=[REDACTED] # local

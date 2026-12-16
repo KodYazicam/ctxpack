@@ -1,0 +1,5 @@
+-----BEGIN PGP PRIVATE KEY {{BLOCK}}-----
+data
+-----END PGP PRIVATE KEY {{BLOCK}}-----
+===== expected =====
+[REDACTED]

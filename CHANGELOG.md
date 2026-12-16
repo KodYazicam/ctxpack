@@ -5,6 +5,41 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `--allow-secret-files` is the CLI-only escape hatch for the secret-file
+  denylist. It warns on stderr; the MCP server, the GitHub Action, and the
+  config file have no equivalent.
+- Redaction covers URL credentials (only the password is replaced),
+  quoted JSON/YAML secret keys, unquoted `KEY=value` assignments for
+  secret-named keys, and `Authorization: Basic`/`Bearer` headers.
+  Placeholders (`changeme`, `your_*`, `<...>`, `${...}`, `process.env.*`,
+  `xxxx`) are skipped.
+- `tests/golden/` holds true-positive and must-not-redact fixtures, run by
+  one test.
+
+### Fixed
+
+- Secret files are never packed, whatever `defaultIgnores`, `--include`,
+  `--ignore`, or a negation says. `pack_context` and `stats_context` with
+  `defaultIgnores: false` no longer include `.env`.
+- `defaultIgnores` now only controls the built-in noise list; its
+  description says so on every surface.
+- `findSecrets` and `redactSecrets` share the same patterns and placeholder
+  rules, so a hit and a redaction agree. SARIF reports the new kinds.
+
+### Security
+
+- A hard filename denylist blocks `.env`, `.env.*` (except
+  `.example`/`.sample`/`.template`), `.envrc`, `*.pem`, `*.key`, `*.p12`,
+  `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`, `id_rsa*`, `id_dsa*`,
+  `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`,
+  `.htpasswd`, `.git-credentials`, and `credentials.json` on every surface.
+  A file symlink is judged by its resolved target name too, so a harmless
+  link name cannot smuggle a secret file into a pack.
+
 ## [1.5.0] - 2026-12-16
 
 A new path-list input lets another tool decide the file set, on every

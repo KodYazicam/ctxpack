@@ -228,6 +228,8 @@ To review only what a pull request touches, scope the pack to the diff. On a `pu
 | `max-file-bytes` | CLI default | Per-file truncation limit |
 | `split-tokens` | empty | Split the output into numbered parts of at most this many tokens |
 | `header` | empty | Text prepended to the pack, such as an instruction for the model |
+| `config` | empty | Config file to load; empty uses `ctxpack.config.json` from the packed path |
+| `no-config` | `false` | Ignore any config file |
 | `since` | empty | Only pack files changed since a git ref (the checkout must contain it) |
 | `changed` | `false` | Only pack files changed since `HEAD` |
 | `staged` | `false` | Only pack staged files; combine with `since` to compare the index to a ref |
@@ -237,6 +239,8 @@ To review only what a pull request touches, scope the pack to the diff. On a `pu
 | `version` | `latest` | `@kodyazicam/ctxpack` version to run; pin it for reproducible workflows |
 
 Outputs: `tokens`, `files`, and `summary`.
+
+Like the CLI, the action loads `ctxpack.config.json` from the packed path unless `no-config` is true; `config` selects another file. Action inputs override config scalars, and `include` / `ignore` are concatenated with the config's arrays.
 
 Secret files are always skipped by the action; there is no input to re-enable them.
 

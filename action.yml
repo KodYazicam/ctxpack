@@ -51,6 +51,14 @@ inputs:
     description: Text prepended to the pack, such as an instruction for the model.
     required: false
     default: ""
+  config:
+    description: Path to a ctxpack JSON config file. Empty loads ctxpack.config.json from the packed path, if present.
+    required: false
+    default: ""
+  no-config:
+    description: Ignore any config file (true/false).
+    required: false
+    default: "false"
   since:
     description: Only pack files changed since this git ref (e.g. origin/main). Empty packs the whole path.
     required: false
@@ -116,6 +124,8 @@ runs:
         INPUT_MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
         INPUT_SPLIT_TOKENS: ${{ inputs.split-tokens }}
         INPUT_HEADER: ${{ inputs.header }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_NO_CONFIG: ${{ inputs.no-config }}
         INPUT_SINCE: ${{ inputs.since }}
         INPUT_CHANGED: ${{ inputs.changed }}
         INPUT_STAGED: ${{ inputs.staged }}
@@ -159,6 +169,7 @@ runs:
         fail_on_secrets="$(bool_input fail-on-secrets "$INPUT_FAIL_ON_SECRETS" false)"
         changed="$(bool_input changed "$INPUT_CHANGED" false)"
         staged="$(bool_input staged "$INPUT_STAGED" false)"
+        no_config="$(bool_input no-config "$INPUT_NO_CONFIG" false)"
         if [[ "$redact" == "false" ]]; then
           args+=(--no-redact)
         fi
@@ -176,6 +187,13 @@ runs:
         fi
         if [[ -n "$INPUT_HEADER" ]]; then
           args+=(--header "$INPUT_HEADER")
+        fi
+        # The CLI loads ctxpack.config.json from the packed path unless told
+        # otherwise; --no-config wins over an explicit --config, like the CLI.
+        if [[ "$no_config" == "true" ]]; then
+          args+=(--no-config)
+        elif [[ -n "$INPUT_CONFIG" ]]; then
+          args+=(--config "$INPUT_CONFIG")
         fi
         if [[ -n "$INPUT_SINCE" ]]; then
           args+=(--since "$INPUT_SINCE")

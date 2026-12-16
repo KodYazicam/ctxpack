@@ -77,6 +77,12 @@ describe("config file", () => {
     });
   });
 
+  it("accepts a UTF-8 BOM", () => {
+    const path = join(fixture(), CONFIG_FILE);
+    writeFileSync(path, "\uFEFF" + JSON.stringify({ include: ["src/**"], tree: false }));
+    expect(loadConfig(path)).toEqual({ include: ["src/**"], tree: false });
+  });
+
   it("rejects malformed configs with the file name", () => {
     const path = join(fixture(), CONFIG_FILE);
     const cases: Array<[string, RegExp]> = [

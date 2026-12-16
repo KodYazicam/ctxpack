@@ -87,6 +87,13 @@ describe("collectStats", () => {
     expect(stats.largest[0].tokens).toBe(estimateTokens("a".repeat(5000)));
   });
 
+  it("breaks ties by extension and path", () => {
+    const root = project({ "b.txt": "x\n", "a.md": "x\n" });
+    const stats = collectStats({ root });
+    expect(stats.byExtension.map((entry) => entry.extension)).toEqual([".md", ".txt"]);
+    expect(stats.largest.map((entry) => entry.path)).toEqual(["a.md", "b.txt"]);
+  });
+
   it("labels extensionless files and honours the byte cap", () => {
     const root = project({ Makefile: "all:\n", "big.log": "b".repeat(4000) });
     const stats = collectStats({ root, maxFileBytes: 100 });

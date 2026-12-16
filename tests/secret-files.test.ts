@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -91,21 +91,51 @@ describe("secret-file denylist", () => {
       ".env.example": "DB_PASSWORD=\n",
       ".env.sample": "DB_PASSWORD=\n",
       ".env.template": "DB_PASSWORD=\n",
+      ".envrc": "export DB_PASSWORD=hunter2hunter2\n",
       "id_rsa": SECRET,
       "id_rsa.pub": "ssh-rsa AAAA public\n",
       "id_ed25519": SECRET,
+      "id_ecdsa": SECRET,
+      "id_dsa": SECRET,
       "server.pem": SECRET,
       "server.key": SECRET,
       "cert.p12": SECRET,
+      "AuthKey.p8": SECRET,
+      "bundle.pfx": SECRET,
+      "key.ppk": SECRET,
+      "store.jks": SECRET,
+      "app.keystore": SECRET,
       ".npmrc": "//registry.npmjs.org/:_authToken=abcdefgh\n",
       ".netrc": "machine example.com login u password hunter2hunter2\n",
       ".pypirc": "password = hunter2hunter2\n",
+      ".pgpass": "db:5432:prod:admin:hunter2hunter2\n",
+      ".htpasswd": "admin:$apr1$abcdefgh$0123456789abcdef\n",
+      ".git-credentials": "https://user:hunter2hunter2@github.com\n",
       "credentials.json": '{"token": "hunter2hunter2"}\n',
       "src/a.ts": "export const a = 1;\n",
     });
     const paths = pack({ root, defaultIgnores: false, include: ["**"] }).files.map((f) => f.path);
     expect(paths.sort()).toEqual([".env.example", ".env.sample", ".env.template", "src/a.ts"]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "judges a symlink by its target name as well as its own",
+    () => {
+      const root = project({ ".env": SECRET, "src/a.ts": "export const a = 1;\n" });
+      symlinkSync(".env", join(root, "notes.txt"));
+      symlinkSync("src/a.ts", join(root, "alias.ts"));
+
+      // The link name is harmless, the target is not: only alias.ts is kept.
+      expect(pack({ root, defaultIgnores: false }).files.map((f) => f.path).sort()).toEqual([
+        "alias.ts",
+        "src/a.ts",
+      ]);
+      // The escape hatch still reaches it through either name.
+      expect(
+        pack({ root, defaultIgnores: false, allowSecretFiles: true }).files.map((f) => f.path),
+      ).toContain("notes.txt");
+    },
+  );
 
   it("keeps a non-secret file that shares a denylisted suffix in the middle", () => {
     const root = project({

@@ -305,7 +305,7 @@ Always skipped:
 | --- | --- |
 | `node_modules/`, `.git/`, `dist/`, `build/`, `coverage/`, `.next/` | Noise |
 | `.venv/`, `__pycache__/`, lockfiles (`package-lock.json`, `Cargo.lock`, `go.sum`, …) | Noise |
-| `.env`, `.env.*` (except templates), `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, `credentials.json` | Secrets (hard denylist) |
+| `.env`, `.env.*` (except templates), `.envrc`, `*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `credentials.json` | Secrets (hard denylist; symlink targets are checked too) |
 | Binaries (png, pdf, wasm, fonts, archives) | Not text |
 
 Always kept if present: `.env.example`, `.env.sample`, `.env.template`.

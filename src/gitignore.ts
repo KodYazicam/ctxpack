@@ -51,8 +51,8 @@ const DEFAULT_IGNORES = [
 /**
  * Secret-bearing names that used to live in the noise list. They stay in the
  * walker's defaults for backwards compatibility, but the packing surfaces
- * (pack, stats, secrets) enforce the same names as a hard denylist no matter
- * what `defaultIgnores`, include, or ignore say.
+ * (pack, stats, secrets) enforce the hard denylist in `secret-files.ts` no
+ * matter what `defaultIgnores`, include, or ignore say.
  */
 const DEFAULT_SECRET_IGNORES = [
   ".env",

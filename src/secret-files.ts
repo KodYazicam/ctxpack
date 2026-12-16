@@ -14,19 +14,32 @@ const TEMPLATE = /^\.env\.(?:example|sample|template)$/i;
 export function isSecretFile(relPath: string): boolean {
   const name = relPath.slice(relPath.lastIndexOf("/") + 1);
   const lower = name.toLowerCase();
-  if (lower === ".env") return true;
+  if (lower === ".env" || lower === ".envrc") return true;
   if (lower.startsWith(".env.")) return !TEMPLATE.test(lower);
-  if (lower === ".npmrc" || lower === ".netrc" || lower === ".pypirc") return true;
+  if (
+    lower === ".npmrc" ||
+    lower === ".netrc" ||
+    lower === ".pypirc" ||
+    lower === ".pgpass" ||
+    lower === ".htpasswd" ||
+    lower === ".git-credentials"
+  ) {
+    return true;
+  }
   if (lower === "credentials.json") return true;
-  if (/\.(?:pem|key|p12)$/.test(lower)) return true;
-  if (lower.startsWith("id_rsa") || lower.startsWith("id_ed25519")) return true;
+  if (/\.(?:pem|key|p12|p8|pfx|ppk|jks|keystore)$/.test(lower)) return true;
+  if (/^id_(?:rsa|dsa|ecdsa|ed25519)/.test(lower)) return true;
   return false;
 }
 
 /** Drop secret files unless the CLI explicitly asked for them. */
-export function filterSecretFiles<T extends { path: string }>(
+export function filterSecretFiles<T extends { path: string; realPath?: string }>(
   files: T[],
   allowSecretFiles = false,
 ): T[] {
-  return allowSecretFiles ? files : files.filter((file) => !isSecretFile(file.path));
+  if (allowSecretFiles) return files;
+  return files.filter(
+    (file) =>
+      !isSecretFile(file.path) && (file.realPath === undefined || !isSecretFile(file.realPath)),
+  );
 }

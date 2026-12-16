@@ -45,11 +45,14 @@ Placeholders are skipped: `changeme`, `your_*`, `<...>`, `${...}`,
 `process.env.*`, and `xxxx`.
 
 Separately, files with secret-bearing names are never packed by filename:
-`.env`, `.env.*` (except `.example`, `.sample`, `.template`), `*.pem`,
-`*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`,
-and `credentials.json`. This denylist applies regardless of
-`defaultIgnores`, `--include`, `--ignore`, or the surface (CLI, MCP, GitHub
-Action). Only the CLI exposes `--allow-secret-files`, and it warns on stderr.
+`.env`, `.env.*` (except `.example`, `.sample`, `.template`), `.envrc`,
+`*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`,
+`id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`,
+`.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, and
+`credentials.json`. A file symlink is judged by its target name too. This
+denylist applies regardless of `defaultIgnores`, `--include`, `--ignore`,
+or the surface (CLI, MCP, GitHub Action). Only the CLI exposes
+`--allow-secret-files`, and it warns on stderr.
 
 The README's [secret redaction](README.md#secret-redaction) section is the canonical list.
 

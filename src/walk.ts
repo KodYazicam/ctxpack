@@ -86,6 +86,11 @@ export interface WalkOptions {
 export interface FileEntry {
   path: string;
   absPath: string;
+  /**
+   * Resolved target when this entry came through a file symlink. The path is
+   * the link's name, so name-based filters must look at both.
+   */
+  realPath?: string;
   size: number;
   content: string;
   truncated: boolean;
@@ -272,6 +277,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       }
       continue;
     }
+    let linkTarget: string | undefined;
     if (symlink) {
       // Follow file links only when they stay inside the requested root.
       let target: string;
@@ -283,6 +289,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       if (!isWithin(context.rootReal, target)) continue;
       // Another name for the file we are about to write is still that file.
       if (context.skipRealPaths.has(target)) continue;
+      linkTarget = target;
     }
     if (context.onlyPaths && !context.onlyPaths.has(rel)) continue;
     if (context.includeRules && !isIncluded(rel, context.includeRules)) continue;
@@ -308,6 +315,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
     context.files.push({
       path: rel,
       absPath: abs,
+      ...(linkTarget === undefined ? {} : { realPath: linkTarget }),
       size: stat.size,
       content: raw.subarray(0, end).toString("utf8"),
       truncated,

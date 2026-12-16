@@ -33,9 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - A hard filename denylist blocks `.env`, `.env.*` (except
-  `.example`/`.sample`/`.template`), `*.pem`, `*.key`, `*.p12`, `id_rsa*`,
-  `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, and `credentials.json` on
-  every surface.
+  `.example`/`.sample`/`.template`), `.envrc`, `*.pem`, `*.key`, `*.p12`,
+  `*.p8`, `*.pfx`, `*.ppk`, `*.jks`, `*.keystore`, `id_rsa*`, `id_dsa*`,
+  `id_ecdsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, `.pgpass`,
+  `.htpasswd`, `.git-credentials`, and `credentials.json` on every surface.
+  A file symlink is judged by its resolved target name too, so a harmless
+  link name cannot smuggle a secret file into a pack.
 
 ## [1.5.0] - 2026-12-16
 

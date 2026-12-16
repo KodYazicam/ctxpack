@@ -207,6 +207,7 @@ The repository ships a composite action, so a workflow can build a context artif
 | `max-tokens` | `80000` | Rendered token budget |
 | `format` | `markdown` | `markdown`, `xml`, or `json` |
 | `include` / `ignore` | empty | Comma- or newline-separated globs |
+| `ignore-file` | empty | Comma- or newline-separated ignore files |
 | `max-file-bytes` | CLI default | Per-file truncation limit |
 | `split-tokens` | empty | Split the output into numbered parts of at most this many tokens |
 | `redact` / `tree` | `true` | Toggle redaction or the tree |
@@ -386,7 +387,7 @@ It walks with the same options as `pack` (`--include`, `--ignore`, `--max-file-b
 
 ## Token budget
 
-Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII source at roughly four characters per token and gives non-English text a higher per-character cost (CJK the highest), so Turkish, Cyrillic, Arabic, or Japanese files are not silently under-budgeted. If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses the real cl100k_base encoder; the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
+Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII source at roughly four characters per token and gives non-English text a higher per-character cost (CJK the highest), so Turkish, Cyrillic, Arabic, or Japanese files are not silently under-budgeted. If you `npm i tiktoken` next to ctxpack, `estimateTokens` uses a real tiktoken encoder (gpt-4o's `o200k_base` when the bundled model table knows it, otherwise `cl100k_base`); the package stays optional so the core CLI has no required deps. The MCP SDK and `zod` are also optional and only loaded by `ctxpack mcp`. The budget is applied to the **rendered** output: file contents, fences, headings, attribution, JSON punctuation, and the repository tree. After ranking, the pack is trimmed until it fits, so `result.tokens` never exceeds `--max-tokens` unless the header alone is larger than the budget.
 
 Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops.
 

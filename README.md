@@ -154,7 +154,7 @@ The server exposes five local-only tools:
 | `estimate_tokens` | Estimates the token cost of a text string. |
 | `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. |
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. |
-| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, and `maxFileBytes`. |
+| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 
 Example client configuration:
 
@@ -353,6 +353,8 @@ Before packing, `ctxpack stats` tells you what you are dealing with:
 ctxpack stats .
 ctxpack stats ./src --top 5
 ctxpack stats . --json > stats.json
+# only the files in a pull request, exactly like pack --since
+ctxpack stats . --since origin/main
 ```
 
 ```text
@@ -370,7 +372,7 @@ largest files:
   tokens≈5000   50000 bytes   src/big.ts
 ```
 
-It walks with the same options as `pack` (`--include`, `--ignore`, `--max-file-bytes`, `--no-default-ignores`, and the config file), so ignore rules, binary skipping, and truncation match exactly. `bytes` is the on-disk size; `tokens≈` is estimated from the packed (possibly truncated) content; `secrets` counts secret-like hits. `--json` prints the structured `RepoStats` object, and the library exports `collectStats()` and `formatStats()`.
+It walks with the same options as `pack` (`--include`, `--ignore`, `--max-file-bytes`, `--no-default-ignores`, `--changed` / `--since` / `--staged`, and the config file), so ignore rules, binary skipping, truncation, and git-aware scoping match exactly. `--changed` is shorthand for `--since HEAD`, `--staged` compares the index, and the two can be combined to compare the index to a ref. `bytes` is the on-disk size; `tokens≈` is estimated from the packed (possibly truncated) content; `secrets` counts secret-like hits. `--json` prints the structured `RepoStats` object, and the library exports `collectStats()` and `formatStats()`.
 
 ## Token budget
 

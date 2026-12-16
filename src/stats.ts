@@ -13,6 +13,11 @@ export interface StatsOptions {
   maxFileBytes?: number;
   /** Apply the built-in noise ignores. Defaults to true. */
   defaultIgnores?: boolean;
+  /**
+   * Exact relative paths to keep, e.g. the files changed since a git ref.
+   * Composes with include / ignore exactly like `pack()`.
+   */
+  onlyPaths?: string[];
 }
 
 export interface ExtensionStats {
@@ -57,6 +62,7 @@ export function collectStats(options: StatsOptions): RepoStats {
     extraIgnore: options.ignore,
     maxFileBytes: options.maxFileBytes,
     defaultIgnores: options.defaultIgnores,
+    onlyPaths: options.onlyPaths,
   });
 
   let bytes = 0;

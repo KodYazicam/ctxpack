@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -5,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { collectStats, formatStats } from "../src/stats.js";
 import { estimateTokens } from "../src/tokens.js";
 import { run } from "../src/cli.js";
+import { statsContext } from "../src/mcp-tools.js";
 
 function project(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "ctxpack-stats-"));
@@ -170,6 +172,103 @@ describe("stats cli", () => {
     const help = capture(["stats", "--help"]);
     expect(help.code).toBe(0);
     expect(help.stdout).toContain("ctxpack stats");
+  });
+});
+
+function git(root: string, ...args: string[]): string {
+  return execFileSync("git", ["-C", root, ...args], { encoding: "utf8" });
+}
+
+function repo(): string {
+  const root = mkdtempSync(join(tmpdir(), "ctxpack-stats-git-"));
+  git(root, "init", "-q");
+  git(root, "config", "user.email", "test@example.com");
+  git(root, "config", "user.name", "ctxpack test");
+  git(root, "config", "commit.gpgsign", "false");
+  return root;
+}
+
+describe("stats git filters", () => {
+  it("collectStats honours onlyPaths", () => {
+    const root = repo();
+    writeFileSync(join(root, "base.ts"), "export const base = 1;\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "one");
+    writeFileSync(join(root, "base.ts"), "export const base = 2;\n");
+    writeFileSync(join(root, "fresh.ts"), "export const fresh = 1;\n");
+
+    const stats = collectStats({ root, onlyPaths: ["fresh.ts"] });
+    expect(stats.files).toBe(1);
+    expect(stats.largest.map((entry) => entry.path)).toEqual(["fresh.ts"]);
+    // The empty set keeps nothing: a clean tree has no changed files.
+    expect(collectStats({ root, onlyPaths: [] }).files).toBe(0);
+  });
+
+  it("scopes the CLI scan to changed, ref, and staged files", () => {
+    const root = repo();
+    writeFileSync(join(root, "base.ts"), "export const base = 1;\n");
+    writeFileSync(join(root, "old.ts"), "export const old = 1;\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "one");
+    writeFileSync(join(root, "base.ts"), "export const base = 2;\n");
+    writeFileSync(join(root, "fresh.ts"), "export const fresh = 1;\n");
+    git(root, "add", "base.ts");
+
+    const paths = (argv: string[]): string[] => {
+      const result = capture(argv);
+      expect(result.code).toBe(0);
+      const parsed = JSON.parse(result.stdout) as { largest: Array<{ path: string }> };
+      return parsed.largest.map((entry) => entry.path).sort();
+    };
+
+    // Working tree vs HEAD: modified plus untracked, like pack.
+    expect(paths(["stats", root, "--json", "--changed"])).toEqual(["base.ts", "fresh.ts"]);
+    expect(paths(["stats", root, "--json", "--since", "HEAD"])).toEqual(["base.ts", "fresh.ts"]);
+    // The index holds only base.ts.
+    expect(paths(["stats", root, "--json", "--staged"])).toEqual(["base.ts"]);
+    expect(paths(["stats", root, "--json", "--staged", "--since", "HEAD"])).toEqual(["base.ts"]);
+    // Include / ignore still compose with the changed set.
+    expect(paths(["stats", root, "--json", "--changed", "--include", "*.md"])).toEqual([]);
+    expect(paths(["stats", root, "--json", "--changed", "--ignore", "fresh.ts"])).toEqual([
+      "base.ts",
+    ]);
+  });
+
+  it("rejects contradictory flags, bad refs, and non-repository roots", () => {
+    const root = repo();
+    writeFileSync(join(root, "a.txt"), "a\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "one");
+
+    const both = capture(["stats", root, "--changed", "--since", "HEAD"]);
+    expect(both.code).toBe(1);
+    expect(both.errors).toContain("--changed and --since are mutually exclusive");
+
+    const staged = capture(["stats", root, "--changed", "--staged"]);
+    expect(staged.code).toBe(1);
+    expect(staged.errors).toContain("--changed and --staged are mutually exclusive");
+
+    const badRef = capture(["stats", root, "--since", "nope"]);
+    expect(badRef.code).toBe(1);
+    expect(badRef.errors).toContain("unknown git revision: nope");
+
+    const plain = mkdtempSync(join(tmpdir(), "ctxpack-stats-notgit-"));
+    writeFileSync(join(plain, "a.txt"), "a\n");
+    const notGit = capture(["stats", plain, "--changed"]);
+    expect(notGit.code).toBe(1);
+    expect(notGit.errors).toContain("not a git repository");
+  });
+
+  it("exposes the filters through the MCP stats helper", () => {
+    const root = repo();
+    writeFileSync(join(root, "base.ts"), "export const base = 1;\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "one");
+    writeFileSync(join(root, "base.ts"), "export const base = 2;\n");
+    writeFileSync(join(root, "fresh.ts"), "export const fresh = 1;\n");
+
+    expect(statsContext({ root, since: "HEAD" }).files).toBe(2);
+    expect(statsContext({ root, since: "HEAD", include: ["fresh.ts"] }).files).toBe(1);
   });
 });
 

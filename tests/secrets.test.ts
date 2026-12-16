@@ -100,6 +100,41 @@ describe("ctxpack secrets command", () => {
     ]);
   });
 
+  it("prints SARIF for code scanning without the secret", () => {
+    const root = project({
+      "src/config.ts": SECRET,
+      "src/ü ç.ts": SECRET,
+      "clean.ts": "export const a = 1;\n",
+    });
+    const { code, stdout } = capture(["secrets", root, "--sarif"]);
+    expect(code).toBe(0);
+    const sarif = JSON.parse(stdout);
+    expect(sarif.version).toBe("2.1.0");
+    expect(sarif.runs[0].tool.driver.name).toBe("ctxpack");
+    expect(sarif.runs[0].tool.driver.rules.map((rule: { id: string }) => rule.id)).toEqual([
+      "ctxpack/openai-key",
+    ]);
+    expect(sarif.runs[0].results).toHaveLength(2);
+    const first = sarif.runs[0].results[0];
+    expect(first.ruleId).toBe("ctxpack/openai-key");
+    expect(first.locations[0].physicalLocation.artifactLocation.uri).toBe("src/config.ts");
+    expect(first.locations[0].physicalLocation.artifactLocation.uriBaseId).toBe("%SRCROOT%");
+    expect(first.locations[0].physicalLocation.region.startLine).toBe(1);
+    expect(
+      sarif.runs[0].results.map(
+        (result: { locations: Array<{ physicalLocation: { artifactLocation: { uri: string } } }> }) =>
+          result.locations[0].physicalLocation.artifactLocation.uri,
+      ),
+    ).toContain("src/%C3%BC%20%C3%A7.ts");
+    expect(stdout).not.toContain("sk-abcdefghijklmnopqrstuvwxyz1234567890ab");
+
+    const limited = JSON.parse(capture(["secrets", root, "--sarif", "--limit", "1"]).stdout);
+    expect(limited.runs[0].results).toHaveLength(1);
+    expect(limited.runs[0].properties).toEqual({ hits: 2, truncated: true });
+
+    expect(capture(["secrets", root, "--json", "--sarif"]).code).toBe(1);
+  });
+
   it("caps hits with --limit and reports the remainder", () => {
     const root = project({ "a.ts": SECRET, "b.ts": SECRET, "c.ts": SECRET });
     const json = JSON.parse(capture(["secrets", root, "--json", "--limit", "2"]).stdout);
@@ -203,5 +238,6 @@ describe("ctxpack secrets command", () => {
     const { code, stdout } = capture(["secrets", "--help"]);
     expect(code).toBe(0);
     expect(stdout).toContain("ctxpack secrets");
+    expect(stdout).toContain("--sarif");
   });
 });

@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A JSON pack with fractional `tokens` or `size` metadata is rejected with a
+  clear `files[i]` error instead of producing a diff that violates the MCP
+  output schema.
 - A split run removes the leftover parts of a previous, larger series once
   the new parts are written. Only files that are recognizably ctxpack output
   are deleted; an unrelated file with the same numbered name survives, and a

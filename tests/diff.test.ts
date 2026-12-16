@@ -149,6 +149,41 @@ describe("diffSnapshots", () => {
     expect(text).toContain("delta   files=0  tokens≈0");
     expect(text).toContain("no changes");
   });
+
+  it("sees a change beyond the truncation limit", () => {
+    // 200 KB is the default per-file cap. Both files share the packed prefix
+    // and even the total size, so only a full-file digest can tell them apart.
+    const prefix = "const value = 42; // padded line\n".repeat(7000).slice(0, 200_000);
+    const before = project({ "big.ts": `${prefix}// tail AAAA\n` });
+    const after = project({ "big.ts": `${prefix}// tail BBBB\n` });
+    const diff = diffSnapshots(readSnapshot(before), readSnapshot(after));
+    expect(diff.changed.map((file) => file.path)).toEqual(["big.ts"]);
+    expect(diff.unchanged).toBe(0);
+    // The same truncated tree is still unchanged.
+    expect(diffSnapshots(readSnapshot(before), readSnapshot(before)).unchanged).toBe(1);
+  });
+
+  it("carries a digest only for truncated files", () => {
+    const prefix = "const value = 42; // padded line\n".repeat(7000).slice(0, 200_000);
+    const snapshot = readSnapshot(project({ "small.ts": "x\n", "big.ts": `${prefix}tail\n` }));
+    expect(snapshot.files.find((file) => file.path === "small.ts")?.digest).toBeUndefined();
+    expect(snapshot.files.find((file) => file.path === "big.ts")?.digest).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("reports a size-only change when neither side has a digest", () => {
+    const file = (size: number) => ({ path: "a", content: "same", tokens: 1, size });
+    const before = { root: "before", tokens: 0, files: [file(1)] };
+    const after = { root: "after", tokens: 0, files: [file(2)] };
+    expect(diffSnapshots(before, after).changed.map((change) => change.path)).toEqual(["a"]);
+  });
+
+  it("prefers the digest over identical truncated content", () => {
+    const file = (digest: string) => ({ path: "a", content: "same", tokens: 1, size: 9, digest });
+    const before = { root: "before", tokens: 0, files: [file("d1")] };
+    const after = { root: "after", tokens: 0, files: [file("d2")] };
+    expect(diffSnapshots(before, after).changed).toHaveLength(1);
+    expect(diffSnapshots(before, before).unchanged).toBe(1);
+  });
 });
 
 describe("ctxpack diff command", () => {

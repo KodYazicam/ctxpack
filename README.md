@@ -466,7 +466,7 @@ On by default. Patterns:
 - OpenAI-like keys (`sk-` 32+, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
 - Hugging Face tokens (`hf_…`)
-- Stripe live keys and `whsec_`
+- Stripe secret (`sk_live_`) and restricted (`rk_live_`) keys, and `whsec_` webhook secrets (a publishable `pk_live_` key is not a secret)
 - SendGrid keys (`SG.…`)
 - Slack tokens (`xox…`, `xapp…`) and `hooks.slack.com` webhook URLs
 - Google API keys (`AIza…`) and OAuth client secrets (`GOCSPX-…`)

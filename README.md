@@ -150,11 +150,11 @@ The server exposes five local-only tools:
 
 | Tool | What it does |
 | --- | --- |
-| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
+| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, and `staged`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
 | `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. Accepts `include`, `ignore`, `maxFileBytes`, `since`, `staged`, and `limit`. |
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. Accepts `before`, `after`, `include`, `ignore`, `maxFileBytes`, and `defaultIgnores` (the filters apply to directory sides). |
-| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
+| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, and `staged`. |
 
 Example client configuration:
 

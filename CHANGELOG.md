@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without writing a pack. `--json` prints the structured result, `--limit`
   caps the hits, and `--fail-on-secrets` exits 1 when anything was found.
 - `scanSecrets()` accepts `defaultIgnores`, matching the other walker-based
-  helpers.
+  helpers. The MCP `pack_context` and `stats_context` tools accept it too, so
+  every walker-based tool and the CLI `--no-default-ignores` agree.
 - `ctxpack secrets --changed/--since/--staged` (and the MCP `scan_secrets`
   `since`/`staged` inputs) scopes the scan to a git diff, exactly like pack and
   stats: `--changed` is `--since HEAD`, `--staged` compares the index, and

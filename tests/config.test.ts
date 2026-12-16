@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CONFIG_FILE, loadConfig, resolveConfigPath } from "../src/config.js";
+import { CONFIG_FILE, CONFIG_KEYS, loadConfig, resolveConfigPath } from "../src/config.js";
 import { run } from "../src/cli.js";
 
 function fixture(config?: unknown): string {
@@ -44,11 +45,24 @@ describe("config file", () => {
     expect(resolveConfigPath(root, explicit)).toBe(explicit);
   });
 
+  it("ships a schema whose properties match the accepted keys", () => {
+    const schemaPath = fileURLToPath(new URL("../ctxpack.schema.json", import.meta.url));
+    const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as {
+      $schema: string;
+      additionalProperties: boolean;
+      properties: Record<string, unknown>;
+    };
+    expect(schema.$schema).toContain("2020-12");
+    expect(schema.additionalProperties).toBe(false);
+    expect(Object.keys(schema.properties).sort()).toEqual([...CONFIG_KEYS].sort());
+  });
+
   it("parses every supported option", () => {
     const path = join(fixture(), CONFIG_FILE);
     writeFileSync(
       path,
       JSON.stringify({
+        $schema: "./ctxpack.schema.json",
         maxTokens: 1000,
         format: "xml",
         out: "a.md",
@@ -59,7 +73,9 @@ describe("config file", () => {
         defaultIgnores: false,
         include: ["src/**"],
         ignore: ["*.test.ts"],
+        ignoreFiles: [".ctxignore"],
         maxFileBytes: 500,
+        splitTokens: 250,
       }),
     );
     expect(loadConfig(path)).toEqual({
@@ -73,7 +89,9 @@ describe("config file", () => {
       defaultIgnores: false,
       include: ["src/**"],
       ignore: ["*.test.ts"],
+      ignoreFiles: [".ctxignore"],
       maxFileBytes: 500,
+      splitTokens: 250,
     });
   });
 
@@ -99,6 +117,11 @@ describe("config file", () => {
       [JSON.stringify({ include: [""] }), /include must be an array/],
       [JSON.stringify({ out: 1 }), /out must be a non-empty string/],
       [JSON.stringify({ maxFileBytes: 1.5 }), /maxFileBytes must be a positive integer/],
+      [JSON.stringify({ splitTokens: 0 }), /splitTokens must be a positive number/],
+      [JSON.stringify({ ignoreFiles: "ctx.ignore" }), /ignoreFiles must be an array/],
+      [JSON.stringify({ ignoreFiles: [""] }), /ignoreFiles must be an array/],
+      [JSON.stringify({ $schema: 1 }), /\$schema must be a non-empty string/],
+      [JSON.stringify({ $schema: "" }), /\$schema must be a non-empty string/],
     ];
     for (const [body, message] of cases) {
       writeFileSync(path, body);
@@ -148,6 +171,24 @@ describe("config file", () => {
     expect(code).toBe(0);
     expect(errors).not.toContain("keep    src/index.ts");
     expect(errors).not.toContain("keep    README.md");
+  });
+
+  it("applies ignoreFiles relative to the config file", () => {
+    const root = fixture({ ignoreFiles: ["rules/.ctxignore"] });
+    mkdirSync(join(root, "rules"), { recursive: true });
+    writeFileSync(join(root, "rules", ".ctxignore"), "# generated\nsrc/**\n");
+    const { code, errors } = runCaptured([root, "--dry-run", "--verbose"]);
+    expect(code).toBe(0);
+    expect(errors).not.toContain("keep    src/index.ts");
+    expect(errors).toContain("keep    README.md");
+  });
+
+  it("fails on an unreadable ignore file", () => {
+    const root = fixture({ ignoreFiles: ["missing.ignore"] });
+    const { code, errors } = runCaptured([root]);
+    expect(code).toBe(1);
+    expect(errors).toContain("cannot read ignore file");
+    expect(errors).toContain("missing.ignore");
   });
 
   it("can re-enable tree and redaction from the CLI", () => {

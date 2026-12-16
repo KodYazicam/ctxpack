@@ -173,6 +173,15 @@ describe("stats cli", () => {
     expect(help.code).toBe(0);
     expect(help.stdout).toContain("ctxpack stats");
   });
+
+  it("reads --ignore-file", () => {
+    const root = fixture();
+    const file = join(mkdtempSync(join(tmpdir(), "ctxpack-stats-ignore-")), "ctx.ignore");
+    writeFileSync(file, "# drop the big text file\n*.txt\n");
+    const { code, stdout } = capture(["stats", root, "--json", "--ignore-file", file]);
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout).files).toBe(4);
+  });
 });
 
 function git(root: string, ...args: string[]): string {

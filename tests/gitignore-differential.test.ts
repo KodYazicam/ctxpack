@@ -91,6 +91,11 @@ const CASES: Case[] = [
     patterns: ["foo/**/", "!foo/sub/"],
     files: ["foo/root.txt", "foo/sub/a.txt", "foo/other/b.txt"],
   },
+  {
+    name: "an all-asterisk segment is a globstar",
+    patterns: ["***/gen/**", "!***/gen/keep/**"],
+    files: ["a/gen/x.ts", "a/gen/keep/y.ts", "gen/z.ts", "keep.txt"],
+  },
 ];
 
 function gitIgnoredAwareFiles(root: string): string[] {
@@ -139,7 +144,7 @@ const FUZZ_PATTERNS = [
   "foo", "foo/", "foo/**", "!foo", "!foo/", "!foo/**",
   "*.log", "!keep.log", "!logs/", "logs/", "logs/**", "!logs/**",
   "cache", "!cache/", "cache/**", "!cache/b.txt",
-  "a/**/b", "**/x", "**", "!**/keep", "**/keep",
+  "a/**/b", "**/x", "**", "***", "****/", "x/***/y", "!**/keep", "**/keep",
   "docs/*.md", "/root.txt", "root.txt", "!root.txt",
   "src", "src/", "src/**", "!src/keep.ts", "!src/",
   "file?.txt", "[ab].txt", "[!a].txt", "[[:digit:]].txt", "[[:alpha:]].md",

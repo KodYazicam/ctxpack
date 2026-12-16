@@ -1,6 +1,6 @@
 {
   "name": "@kodyazicam/ctxpack",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Pack a codebase into LLM-ready context. Respects .gitignore, budgets tokens, redacts secrets, and exposes an MCP server for AI agents.",
   "keywords": [
     "llm",

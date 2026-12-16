@@ -58,7 +58,7 @@ const PRIORITY_BOOST: Array<{ test: (p: string) => boolean; boost: number }> = [
   { test: (p) => /(^|\/)index\.[a-z]+$/.test(p), boost: 4 },
   { test: (p) => /\.(ts|tsx|js|jsx|py|go|rs|java)$/.test(p), boost: 3 },
   { test: (p) => /(^|\/)tests?\//.test(p), boost: 1 },
-  { test: (p) => /(^|\/)docs?\//.test(p), boost: 1 },
+  { test: (p) => /(^|\/)docs\//.test(p), boost: 1 },
 ];
 
 function score(file: FileEntry): number {

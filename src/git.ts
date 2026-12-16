@@ -18,29 +18,41 @@ export interface ChangedFilesOptions {
  * runtime dependency and does not want one just to read a diff.
  */
 export function changedFiles(options: ChangedFilesOptions): string[] {
-  const ref = options.ref ?? "HEAD";
+  const explicitRef = options.ref;
   // execFile passes the ref as one argument, but git still parses an argument
   // that starts with "-" as an option: `--since=--output=/tmp/x` made git
   // write a file. A revision never starts with a dash.
-  if (ref.startsWith("-")) throw new Error(`invalid git revision: ${ref}`);
-  const git = (args: string[]): string => {
+  if (explicitRef !== undefined && explicitRef.startsWith("-")) {
+    throw new Error(`invalid git revision: ${explicitRef}`);
+  }
+  const git = (args: string[], input?: string): string => {
     try {
       return execFileSync("git", ["-C", options.root, ...args], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
+        input,
       });
     } catch (error) {
-      throw gitError(error, options.root, ref);
+      throw gitError(error, options.root, explicitRef ?? "HEAD");
     }
   };
 
-  const diff = ["diff", "--name-only", "-z", "--no-renames", "--relative"];
-  if (options.staged) diff.push("--cached");
-  diff.push(ref, "--", ".");
   // Check the work tree first: without it, `git diff HEAD` reports the
   // confusing "Could not access 'HEAD'" instead of "not a git repository".
   git(["rev-parse", "--is-inside-work-tree"]);
+  // A staged comparison needs no revision: git compares the index to HEAD,
+  // or to the empty tree on an unborn branch. A working-tree comparison is
+  // always relative to HEAD, which a fresh repository does not have yet, so
+  // everything is new and the empty tree is the right baseline.
+  let ref = explicitRef ?? (options.staged ? undefined : "HEAD");
+  if (ref === "HEAD" && !hasHead(git)) {
+    ref = git(["mktree"], "").trim();
+  }
+  const diff = ["diff", "--name-only", "-z", "--no-renames", "--relative"];
+  if (options.staged) diff.push("--cached");
+  if (ref !== undefined) diff.push(ref);
+  diff.push("--", ".");
   // -z disables git's path quoting (core.quotePath): non-ASCII bytes, spaces,
   // and newlines arrive verbatim, NUL-separated.
   const files = new Set(splitNul(git(diff)));
@@ -52,6 +64,15 @@ export function changedFiles(options: ChangedFilesOptions): string[] {
     }
   }
   return [...files].sort();
+}
+
+function hasHead(git: (args: string[]) => string): boolean {
+  try {
+    git(["rev-parse", "--verify", "--quiet", "HEAD"]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function splitNul(text: string): string[] {

@@ -42,7 +42,9 @@
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "import": "./dist/mcp.js"
-    }
+    },
+    "./ctxpack.schema.json": "./ctxpack.schema.json",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

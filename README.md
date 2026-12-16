@@ -394,7 +394,7 @@ Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `fail
 - `ignoreFiles` lists extra ignore files, resolved relative to the config file. Their lines follow the same rules as `.gitignore` (comments, blanks, negations, escapes) and are applied before `--ignore` globs, so `--ignore` keeps the last word. A file that cannot be read is an error, never a silent skip.
 - `filesFrom` lists path-list files, resolved relative to the config file; entries inside them are relative to the packed root. They are merged with `--files-from` (config first) exactly like `ignoreFiles` merges with `--ignore-file`. The `-` stdin form is CLI-only: a config entry is always a file path.
 - Use `--config <file>` for a different file, or `--no-config` to ignore it.
-- The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message. Editors can validate it against [`ctxpack.schema.json`](./ctxpack.schema.json), which is also published with the package.
+- The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message. Editors can validate it against [`ctxpack.schema.json`](./ctxpack.schema.json), which is also published with the package and importable as `@kodyazicam/ctxpack/ctxpack.schema.json`.
 
 ## Comparing snapshots
 
@@ -567,9 +567,11 @@ result.redactedCount;
 | Export | Purpose |
 | --- | --- |
 | `pack(options)` | Walk, rank, budget, render |
+| `splitPack(files, options)` | Split a packed file list into numbered parts within a budget |
 | `estimateTokens(text)` | Fast cl100k-ish estimate |
 | `findSecrets(text)` / `redactSecrets(text)` | Secret scan |
 | `walkFiles(options)` | Gitignore-aware walker |
+| `buildTree(paths)` | Render the repository tree of a path list |
 | `changedFiles(options)` | Paths changed since a git ref (for `onlyPaths`) |
 | `readPathLists(paths)` / `parsePathList(text)` | Read exact-path lists (the `--files-from` format) |
 | `combinePathFilters(gitPaths, listedPaths)` | Intersect two exact-path filters |

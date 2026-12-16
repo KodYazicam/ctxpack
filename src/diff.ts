@@ -1,4 +1,6 @@
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { estimateTokens } from "./tokens.js";
 import { pack } from "./pack.js";
 import { compareCodeUnits } from "./order.js";
@@ -8,6 +10,12 @@ export interface SnapshotFile {
   tokens: number;
   size: number;
   content: string;
+  /**
+   * SHA-256 of the whole file when `content` is truncated. Two files that
+   * share the first `maxFileBytes` bytes are otherwise indistinguishable, so
+   * a change beyond the truncation limit would be reported as unchanged.
+   */
+  digest?: string;
 }
 
 export interface Snapshot {
@@ -64,6 +72,10 @@ export function readSnapshot(path: string, options: { maxTokens?: number } = {})
       tokens: file.tokens,
       size: file.size,
       content: file.content,
+      // Only a truncated entry needs a second look: a full entry's content is
+      // already the whole file. Hashing stays O(1) in memory and most files
+      // are below the cap, so a diff does not pay for it twice.
+      ...(file.truncated ? { digest: hashFile(join(path, file.path)) } : {}),
     }));
     return { root: path, tokens: sumTokens(files), files };
   }
@@ -117,6 +129,41 @@ function sumTokens(files: SnapshotFile[]): number {
   return files.reduce((total, file) => total + file.tokens, 0);
 }
 
+const HASH_BUFFER = 64 * 1024;
+
+/** SHA-256 of a file, read in fixed-size blocks so huge files stay bounded. */
+function hashFile(path: string): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch {
+    return undefined;
+  }
+  try {
+    const hash = createHash("sha256");
+    const buffer = Buffer.alloc(HASH_BUFFER);
+    let read: number;
+    while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      hash.update(buffer.subarray(0, read));
+    }
+    return hash.digest("hex");
+  } catch {
+    return undefined;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * A file changed when its size, its packed content, or (for a truncated entry)
+ * its full-file digest differs. Size catches a change past the truncation
+ * limit when one side is a JSON pack, which carries no digest.
+ */
+function fileChanged(before: SnapshotFile, after: SnapshotFile): boolean {
+  if (before.size !== after.size || before.content !== after.content) return true;
+  return before.digest !== undefined && after.digest !== undefined && before.digest !== after.digest;
+}
+
 /** Compare two snapshots by path and packed content. */
 export function diffSnapshots(before: Snapshot, after: Snapshot): SnapshotDiff {
   const beforeByPath = new Map(before.files.map((file) => [file.path, file]));
@@ -130,7 +177,7 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): SnapshotDiff {
     const newFile = afterByPath.get(path);
     if (!newFile) {
       removed.push({ path, status: "removed", beforeTokens: oldFile.tokens });
-    } else if (newFile.content !== oldFile.content) {
+    } else if (fileChanged(oldFile, newFile)) {
       changed.push({
         path,
         status: "changed",

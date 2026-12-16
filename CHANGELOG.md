@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caps the hits, and `--fail-on-secrets` exits 1 when anything was found.
 - `scanSecrets()` accepts `defaultIgnores`, matching the other walker-based
   helpers.
+- `ctxpack secrets --changed/--since/--staged` (and the MCP `scan_secrets`
+  `since`/`staged` inputs) scopes the scan to a git diff, exactly like pack and
+  stats: `--changed` is `--since HEAD`, `--staged` compares the index, and
+  `--staged --since <ref>` compares the index to a ref. This is the quickest
+  way to check only the secrets a pull request touches.
 - MCP `stats_context` tool: summarizes what a pack would contain (files,
   bytes, estimated tokens, secret-like hits, per-extension breakdown, largest
   files) without rendering it. It accepts the same `include`, `ignore`, and

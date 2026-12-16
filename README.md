@@ -152,7 +152,7 @@ The server exposes five local-only tools:
 | --- | --- |
 | `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
-| `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. |
+| `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. Accepts `include`, `ignore`, `maxFileBytes`, `since`, `staged`, and `limit`. |
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. Accepts `before`, `after`, `include`, `ignore`, `maxFileBytes`, and `defaultIgnores` (the filters apply to directory sides). |
 | `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `since`, and `staged`. |
 
@@ -421,9 +421,10 @@ ctxpack secrets .
 ctxpack secrets ./src --include 'src/**' --ignore '*.test.ts'
 ctxpack secrets . --json > secrets.json
 ctxpack secrets . --fail-on-secrets   # exit 1 when anything is found
+ctxpack secrets . --since origin/main  # only what a pull request touches
 ```
 
-It walks with the same ignore rules as pack and prints `path:line  kind  snippet` with the matched value already redacted. `--limit <n>` caps the returned hits (default 500, max 5000), and `--fail-on-secrets` turns it into a pre-commit or CI gate. The exit code is `0` on success, even with hits, unless `--fail-on-secrets` is set; `1` means a bad option, an unreadable root, or a hit under that flag.
+It walks with the same ignore rules as pack and prints `path:line  kind  snippet` with the matched value already redacted. `--limit <n>` caps the returned hits (default 500, max 5000), and `--fail-on-secrets` turns it into a pre-commit or CI gate. `--changed`, `--since <ref>`, and `--staged` narrow the scan to a git diff exactly like pack (the MCP `scan_secrets` tool takes `since` and `staged` too). The exit code is `0` on success, even with hits, unless `--fail-on-secrets` is set; `1` means a bad option, an unreadable root, or a hit under that flag.
 
 For CI, `--fail-on-secrets` exits `1` when a secret-like string is in a kept file, **even after redaction**: redaction is a seatbelt, so a pipeline should stop and let a human rotate the credential or ignore the file rather than ship a context artifact that contains one. It also works with `--dry-run`, and the GitHub Action exposes it as `fail-on-secrets`. `--no-fail-on-secrets` overrides a config that enables it.
 

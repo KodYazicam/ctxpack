@@ -65,6 +65,7 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_FORMAT: "markdown",
     INPUT_INCLUDE: "",
     INPUT_IGNORE: "",
+    INPUT_IGNORE_FILE: "",
     INPUT_MAX_FILE_BYTES: "",
     INPUT_SPLIT_TOKENS: "",
     INPUT_REDACT: "true",
@@ -165,5 +166,14 @@ describe("composite action", () => {
     expect(args).toContain("README.md");
     expect(args).toContain("--ignore");
     expect(args).toContain("*.test.ts");
+  });
+
+  it("passes --ignore-file entries", () => {
+    const run = runAction({ INPUT_IGNORE_FILE: ".ctxignore, rules/extra.ignore" });
+    expect(run.status).toBe(0);
+    const args = run.args as string[];
+    expect(args.filter((arg) => arg === "--ignore-file")).toHaveLength(2);
+    expect(args).toContain(".ctxignore");
+    expect(args).toContain("rules/extra.ignore");
   });
 });

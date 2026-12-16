@@ -1,6 +1,8 @@
 /**
- * Approximate OpenAI cl100k_base token counts without a native binding.
- * If the optional `tiktoken` package is installed, that encoder is used.
+ * Approximate OpenAI token counts without a native binding. If the optional
+ * `tiktoken` package is installed, its encoder for gpt-4o (o200k_base) is
+ * preferred, with cl100k_base as the fallback; the heuristic below is used
+ * when neither is available.
  */
 import { createRequire } from "node:module";
 

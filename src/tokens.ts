@@ -74,13 +74,25 @@ export function splitForEncoding(text: string, size = ENCODE_CHUNK): string[] {
     if (end < text.length) {
       const newline = text.lastIndexOf("\n", end - 1);
       if (newline > start + size / 2) end = newline + 1;
-      // Never split a surrogate pair across two chunks.
-      if (end > start && (text.charCodeAt(end) & 0xfc00) === 0xdc00) end -= 1;
+      // Never split a surrogate pair across two chunks. Step back when there
+      // is room, otherwise forward: with a size of 1 stepping back would land
+      // on the chunk start, return an empty chunk, and never advance.
+      if (isSurrogatePairBoundary(text, end)) {
+        end = end - 1 > start ? end - 1 : end + 1;
+      }
     }
     chunks.push(text.slice(start, end));
     start = end;
   }
   return chunks;
+}
+
+/** True when `index` sits between the high and low half of a surrogate pair. */
+function isSurrogatePairBoundary(text: string, index: number): boolean {
+  if (index <= 0 || index >= text.length) return false;
+  const before = text.charCodeAt(index - 1);
+  const after = text.charCodeAt(index);
+  return (before & 0xfc00) === 0xd800 && (after & 0xfc00) === 0xdc00;
 }
 
 export function estimateTokens(text: string): number {

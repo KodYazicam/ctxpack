@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ctxpack.schema.json` (JSON Schema draft 2020-12) describes the config file,
   and `$schema` is accepted inside `ctxpack.config.json` so editors can
   validate it. It ships with the npm package.
+- `ctxpack secrets --sarif` prints SARIF 2.1.0 for GitHub code scanning: one
+  rule per secret kind and one result per hit with the percent-encoded path
+  and line, never the matched value. `--json` and `--sarif` are mutually
+  exclusive, `--limit` caps the results, and the run's `properties` records the
+  total hit count and whether it was truncated.
 
 ### Fixed
 

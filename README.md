@@ -445,6 +445,19 @@ ctxpack secrets . --since origin/main  # only what a pull request touches
 
 It walks with the same ignore rules as pack and prints `path:line  kind  snippet` with the matched value already redacted. `--limit <n>` caps the returned hits (default 500, max 5000), and `--fail-on-secrets` turns it into a pre-commit or CI gate. `--changed`, `--since <ref>`, and `--staged` narrow the scan to a git diff exactly like pack (the MCP `scan_secrets` tool takes `since` and `staged` too). The exit code is `0` on success, even with hits, unless `--fail-on-secrets` is set; `1` means a bad option, an unreadable root, or a hit under that flag.
 
+`--sarif` prints SARIF 2.1.0 instead of text or `--json`, for GitHub code scanning:
+
+```yaml
+- run: npx @kodyazicam/ctxpack secrets . --sarif > ctxpack.sarif
+  # add --fail-on-secrets to fail the job as well
+- uses: github/codeql-action/upload-sarif@v4
+  if: always()
+  with:
+    sarif_file: ctxpack.sarif
+```
+
+Each hit becomes a result with its kind, percent-encoded path, and line; the document never contains the matched value. `--json` and `--sarif` are mutually exclusive, `--limit` still caps the results, and the run's `properties` records the total hit count and whether it was truncated.
+
 For CI, `--fail-on-secrets` exits `1` when a secret-like string is in a kept file, **even after redaction**: redaction is a seatbelt, so a pipeline should stop and let a human rotate the credential or ignore the file rather than ship a context artifact that contains one. It also works with `--dry-run`, and the GitHub Action exposes it as `fail-on-secrets`. `--no-fail-on-secrets` overrides a config that enables it.
 
 ## Markdown fences

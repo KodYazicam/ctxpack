@@ -66,6 +66,7 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_INCLUDE: "",
     INPUT_IGNORE: "",
     INPUT_MAX_FILE_BYTES: "",
+    INPUT_SPLIT_TOKENS: "",
     INPUT_REDACT: "true",
     INPUT_TREE: "true",
     INPUT_FAIL_ON_SECRETS: "false",
@@ -110,6 +111,15 @@ describe("composite action", () => {
     expect(run.status).toBe(0);
     expect(run.args).toContain("--no-redact");
     expect(run.args).toContain("--no-tree");
+  });
+
+  it("passes --split-tokens only when set", () => {
+    const plain = runAction();
+    expect(plain.args).not.toContain("--split-tokens");
+    const split = runAction({ INPUT_SPLIT_TOKENS: "60000" });
+    expect(split.status).toBe(0);
+    expect(split.args).toContain("--split-tokens");
+    expect(split.args).toContain("60000");
   });
 
   it("passes --fail-on-secrets when asked", () => {

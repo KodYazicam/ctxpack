@@ -160,6 +160,13 @@ describe("ctxpack diff command", () => {
     expect(logs.join("\n")).toContain("ctxpack diff");
   });
 
+  it("treats paths after -- literally", () => {
+    const { code, errors } = capture(["diff", "--", "-h", "-json"]);
+    expect(code).toBe(1);
+    expect(errors).toContain("cannot read");
+    expect(errors).not.toContain("Unknown option");
+  });
+
   it("rejects bad arguments and unreadable inputs", () => {
     const root = project({ "a.ts": "a\n" });
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-diff-cli-"));

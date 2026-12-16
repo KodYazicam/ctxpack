@@ -59,6 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exclusive, `--limit` caps the results, and the run's `properties` records the
   total hit count and whether it was truncated.
 - The GitHub Action exposes `ignore-file`, matching the newly added CLI flag.
+- A reproducible benchmark harness under [`bench/`](bench/README.md) compares
+  ctxpack with repomix, gitingest, and code2prompt on the same checkout
+  (output size, shared-tokenizer token count, and median wall time), with a
+  documented snapshot of the result.
 
 ### Fixed
 

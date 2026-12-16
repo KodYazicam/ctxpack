@@ -91,7 +91,9 @@ export function createMcpServer(): McpServer {
         defaultIgnores: z
           .boolean()
           .optional()
-          .describe("Apply the built-in noise ignores. Default: true."),
+          .describe(
+            "Apply the built-in noise ignores (node_modules, dist, lockfiles). Default: true. Secret files (.env, keys, credentials) are always skipped.",
+          ),
         since: z
           .string()
           .optional()
@@ -183,7 +185,9 @@ export function createMcpServer(): McpServer {
         defaultIgnores: z
           .boolean()
           .optional()
-          .describe("Apply the built-in noise ignores. Default: true."),
+          .describe(
+            "Apply the built-in noise ignores (node_modules, dist, lockfiles). Default: true. Secret files (.env, keys, credentials) are always skipped.",
+          ),
         since: z
           .string()
           .optional()
@@ -268,7 +272,9 @@ export function createMcpServer(): McpServer {
         defaultIgnores: z
           .boolean()
           .optional()
-          .describe("Apply the built-in noise ignores. Default: true."),
+          .describe(
+            "Apply the built-in noise ignores (node_modules, dist, lockfiles). Default: true. Secret files (.env, keys, credentials) are always skipped.",
+          ),
       }),
       outputSchema: z.object({
         before: snapshotSide,
@@ -323,7 +329,9 @@ export function createMcpServer(): McpServer {
         defaultIgnores: z
           .boolean()
           .optional()
-          .describe("Apply the built-in noise ignores. Default: true."),
+          .describe(
+            "Apply the built-in noise ignores (node_modules, dist, lockfiles). Default: true. Secret files (.env, keys, credentials) are always skipped.",
+          ),
         since: z
           .string()
           .optional()

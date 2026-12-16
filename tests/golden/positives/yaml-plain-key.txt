@@ -1,0 +1,3 @@
+client_secret: "correct-horse-battery"
+===== expected =====
+client_secret: "[REDACTED]"

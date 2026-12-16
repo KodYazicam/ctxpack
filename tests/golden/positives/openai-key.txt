@@ -1,0 +1,3 @@
+sk-{{a:32}}
+===== expected =====
+[REDACTED]

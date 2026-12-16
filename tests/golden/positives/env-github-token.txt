@@ -1,0 +1,3 @@
+GITHUB_TOKEN=ghp_{{a:36}}
+===== expected =====
+GITHUB_TOKEN=[REDACTED]

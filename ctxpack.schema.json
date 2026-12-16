@@ -43,7 +43,7 @@
     },
     "defaultIgnores": {
       "type": "boolean",
-      "description": "Apply the built-in noise ignores."
+      "description": "Apply the built-in noise ignores (node_modules, dist, lockfiles). Secret files are always skipped."
     },
     "include": {
       "type": "array",

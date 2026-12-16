@@ -46,6 +46,15 @@ const DEFAULT_IGNORES = [
   "poetry.lock",
   "composer.lock",
   "go.sum",
+];
+
+/**
+ * Secret-bearing names that used to live in the noise list. They stay in the
+ * walker's defaults for backwards compatibility, but the packing surfaces
+ * (pack, stats, secrets) enforce the hard denylist in `secret-files.ts` no
+ * matter what `defaultIgnores`, include, or ignore say.
+ */
+const DEFAULT_SECRET_IGNORES = [
   ".env",
   ".env.*",
   "!.env.example",
@@ -67,7 +76,8 @@ export function loadIgnoreRules(
 ): IgnoreRule[] {
   // `--no-default-ignores` disables only this built-in list: the project's
   // .gitignore files and --ignore still apply.
-  const lines: string[] = options.defaults === false ? [] : [...DEFAULT_IGNORES];
+  const lines: string[] =
+    options.defaults === false ? [] : [...DEFAULT_IGNORES, ...DEFAULT_SECRET_IGNORES];
   const gitignore = join(root, ".gitignore");
   if (existsSync(gitignore)) {
     lines.push(...readLines(gitignore));
@@ -105,8 +115,11 @@ export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
 }
 
 /** The built-in noise list on its own, so callers can place it below repo rules. */
-export function defaultIgnoreRules(): IgnoreRule[] {
-  return compileLines([...DEFAULT_IGNORES], "");
+export function defaultIgnoreRules(includeSecretDefaults = true): IgnoreRule[] {
+  return compileLines(
+    [...DEFAULT_IGNORES, ...(includeSecretDefaults ? DEFAULT_SECRET_IGNORES : [])],
+    "",
+  );
 }
 
 /**

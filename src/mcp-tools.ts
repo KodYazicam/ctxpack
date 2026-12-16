@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { findSecrets, type SecretHit } from "./secrets.js";
+import { filterSecretFiles } from "./secret-files.js";
 import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { diffSnapshots, formatDiff, readSnapshot, type SnapshotDiff } from "./diff.js";
@@ -17,7 +18,7 @@ export interface PackContextInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
-  /** Apply the built-in noise ignores. Defaults to true. */
+  /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;
   /** Only pack files changed since this git ref. */
   since?: string;
@@ -51,8 +52,10 @@ export interface ScanSecretsInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
-  /** Apply the built-in noise ignores. Defaults to true. */
+  /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;
+  /** CLI-only escape hatch for the secret-file denylist; not exposed over MCP. */
+  allowSecretFiles?: boolean;
   /** Only scan files changed since this git ref. */
   since?: string;
   /** Compare the index instead of the working tree. */
@@ -138,14 +141,18 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
       : undefined,
     input.files?.filter(Boolean),
   );
-  const entries = walkFiles({
-    root,
-    extraIgnore: input.ignore?.filter(Boolean),
-    include: input.include?.filter(Boolean),
-    maxFileBytes: input.maxFileBytes,
-    defaultIgnores: input.defaultIgnores,
-    onlyPaths,
-  });
+  const entries = filterSecretFiles(
+    walkFiles({
+      root,
+      extraIgnore: input.ignore?.filter(Boolean),
+      include: input.include?.filter(Boolean),
+      maxFileBytes: input.maxFileBytes,
+      defaultIgnores: input.defaultIgnores,
+      allowSecretFiles: input.allowSecretFiles,
+      onlyPaths,
+    }),
+    input.allowSecretFiles,
+  );
   const hits: ScannedSecret[] = [];
   for (const entry of entries) {
     for (const hit of findSecrets(entry.content)) {
@@ -200,7 +207,7 @@ export interface StatsContextInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
-  /** Apply the built-in noise ignores. Defaults to true. */
+  /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;
   /** Only scan files changed since this git ref. */
   since?: string;

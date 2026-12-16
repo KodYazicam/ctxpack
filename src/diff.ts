@@ -82,10 +82,18 @@ export function readSnapshot(path: string): Snapshot {
     if (typeof file.path !== "string" || typeof file.content !== "string") {
       throw new Error(`${path}: files[${index}] needs string path and content`);
     }
+    const tokens = file.tokens === undefined ? estimateTokens(file.content) : file.tokens;
+    if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) {
+      throw new Error(`${path}: files[${index}].tokens must be a non-negative number`);
+    }
+    const size = file.size === undefined ? Buffer.byteLength(file.content) : file.size;
+    if (typeof size !== "number" || !Number.isFinite(size) || size < 0) {
+      throw new Error(`${path}: files[${index}].size must be a non-negative number`);
+    }
     return {
       path: file.path,
-      tokens: typeof file.tokens === "number" ? file.tokens : estimateTokens(file.content),
-      size: typeof file.size === "number" ? file.size : Buffer.byteLength(file.content),
+      tokens,
+      size,
       content: file.content,
     };
   });

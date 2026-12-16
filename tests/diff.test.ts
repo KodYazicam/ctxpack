@@ -93,6 +93,25 @@ describe("readSnapshot", () => {
     writeFileSync(shape, JSON.stringify([1, 2]));
     expect(() => readSnapshot(shape)).toThrow(/not a ctxpack JSON pack/);
   });
+
+  it("rejects invalid token and size metadata, and fills in missing ones", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-diff-meta-"));
+    const file = join(dir, "meta.json");
+    for (const bad of [
+      { files: [null] },
+      { files: [{ path: "a", content: "x", tokens: -1 }] },
+      { files: [{ path: "a", content: "x", tokens: "many" }] },
+      { files: [{ path: "a", content: "x", size: -5 }] },
+      { files: [{ path: "a", content: "x", size: "big" }] },
+    ]) {
+      writeFileSync(file, JSON.stringify(bad));
+      expect(() => readSnapshot(file)).toThrow(/files\[0\]/);
+    }
+    writeFileSync(file, JSON.stringify({ files: [{ path: "a.ts", content: "const a = 1;\n" }] }));
+    const [snapshot] = readSnapshot(file).files;
+    expect(snapshot.tokens).toBeGreaterThan(0);
+    expect(snapshot.size).toBe(13);
+  });
 });
 
 describe("diffSnapshots", () => {

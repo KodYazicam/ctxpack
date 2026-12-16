@@ -177,6 +177,22 @@ describe("mcp tools", () => {
     expect(stats.secrets).toBeGreaterThan(0);
   });
 
+  it("applies or disables the built-in ignores", () => {
+    const root = fixture();
+    mkdirSync(join(root, "dist"));
+    writeFileSync(join(root, "dist", "generated.ts"), "export const generated = 1;\n");
+
+    expect(packContext({ root, include: ["dist/**"] }).result.files).toEqual([]);
+    expect(
+      packContext({ root, include: ["dist/**"], defaultIgnores: false }).result.files.map(
+        (file) => file.path,
+      ),
+    ).toEqual(["dist/generated.ts"]);
+
+    expect(statsContext({ root, include: ["dist/**"] }).files).toBe(0);
+    expect(statsContext({ root, include: ["dist/**"], defaultIgnores: false }).files).toBe(1);
+  });
+
   it("diffs two snapshots", () => {
     const before = fixture();
     const after = mkdtempSync(join(tmpdir(), "ctxpack-mcp-after-"));
@@ -245,7 +261,7 @@ describe("mcp protocol", () => {
       const root = fixture();
       const packed = await client.request("tools/call", {
         name: "pack_context",
-        arguments: { root, maxTokens: 2_000 },
+        arguments: { root, maxTokens: 2_000, defaultIgnores: true },
       });
       const result = packed.result as ToolCallResult;
       expect(result.structuredContent?.files).toBeGreaterThanOrEqual(2);

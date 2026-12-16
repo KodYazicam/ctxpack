@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The GitHub Action exposes `since`, `changed`, and `staged`, matching the
+  CLI's git-aware filters, so a workflow can pack only the files a pull
+  request touches (the checkout must contain the base ref).
+
 ## [1.3.0] - 2026-12-16
 
 ### Added
@@ -65,9 +73,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exclusive, `--limit` caps the results, and the run's `properties` records the
   total hit count and whether it was truncated.
 - The GitHub Action exposes `ignore-file`, matching the newly added CLI flag.
-- The GitHub Action exposes `since`, `changed`, and `staged`, matching the
-  CLI's git-aware filters, so a workflow can pack only the files a pull
-  request touches (the checkout must contain the base ref).
 - A reproducible benchmark harness under [`bench/`](bench/README.md) compares
   ctxpack with repomix, gitingest, and code2prompt on the same checkout
   (output size, shared-tokenizer token count, and median wall time), with a

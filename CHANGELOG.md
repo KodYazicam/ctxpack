@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A directory reachable both directly and through a symlink is always packed
+  under its real path. Symlinked directories are walked after the real tree,
+  so a nested link that the depth-first walk met first can no longer claim the
+  path and rename the files of the directory it points at.
 - The walker is now traversal-faithful for directory-only rules: a negation
   such as `!**/` no longer re-includes the files inside an ignored directory,
   and `foo/**/` no longer re-excludes a file under `foo/sub` after

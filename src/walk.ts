@@ -93,6 +93,12 @@ interface WalkContext {
   onlyPaths: Set<string> | undefined;
   files: FileEntry[];
   seen: Set<string>;
+  /**
+   * Symlinked directories are visited after the real tree, so a directory that
+   * is reachable both directly and through a link is packed under its real
+   * path no matter which one the depth-first walk meets first.
+   */
+  pendingLinks: Array<{ dir: string; rules: IgnoreRule[]; target: string }>;
 }
 
 export function walkFiles(options: WalkOptions): FileEntry[] {
@@ -144,8 +150,16 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
       : undefined,
     files: [],
     seen: new Set(),
+    pendingLinks: [],
   };
   visit(root, rules, context, rootReal);
+  // Only now is every real directory marked as seen. Walking the queued links
+  // afterwards means a link can never claim a path that exists directly.
+  // Visiting a queued link may queue more links, so the loop grows with it.
+  for (let index = 0; index < context.pendingLinks.length; index += 1) {
+    const link = context.pendingLinks[index];
+    visit(link.dir, link.rules, context, link.target);
+  }
   context.files.sort((a, b) => compareCodeUnits(a.path, b.path));
   return context.files;
 }
@@ -217,7 +231,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
         } catch {
           continue; // dangling link
         }
-        visit(abs, localRules, context, target);
+        context.pendingLinks.push({ dir: abs, rules: localRules, target });
       } else {
         visit(abs, localRules, context, join(dirReal, entry.name));
       }

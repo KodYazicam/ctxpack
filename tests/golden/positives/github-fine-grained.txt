@@ -1,0 +1,3 @@
+github_pat_{{a:30}}
+===== expected =====
+[REDACTED]

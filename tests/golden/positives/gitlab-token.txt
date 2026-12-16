@@ -1,0 +1,3 @@
+glpat-{{a:24}}
+===== expected =====
+[REDACTED]

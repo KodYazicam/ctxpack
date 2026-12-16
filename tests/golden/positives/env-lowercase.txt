@@ -1,0 +1,3 @@
+password=hunter2hunter2
+===== expected =====
+password=[REDACTED]

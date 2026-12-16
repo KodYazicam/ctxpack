@@ -1,0 +1,3 @@
+PMAK-{{hex:24}}-{{hex:34}}
+===== expected =====
+[REDACTED]

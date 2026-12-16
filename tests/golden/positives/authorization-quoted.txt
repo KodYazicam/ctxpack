@@ -1,0 +1,3 @@
+Authorization: "Bearer abcdefgh12345678"
+===== expected =====
+Authorization: "Bearer [REDACTED]"

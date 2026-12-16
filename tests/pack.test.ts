@@ -258,6 +258,26 @@ describe("pack", () => {
     expect(result.output).toContain("secret fence");
   });
 
+  it("does not break the markdown tree fence when a file name contains backticks", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-tree-fence-"));
+    writeFileSync(join(dir, "```"), "x\n");
+    const result = pack({ root: dir, format: "markdown", maxTokens: 20_000 });
+    expect(result.output).toContain("````\n└── ```\n````");
+  });
+
+  it("escapes control characters in markdown headings and xml path attributes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-odd-name-"));
+    writeFileSync(join(dir, "weird\nname.txt"), "y\n");
+    writeFileSync(join(dir, "tab\tname.txt"), "z\n");
+    const markdown = pack({ root: dir, format: "markdown", tree: false });
+    expect(markdown.output).toContain("## weird\\nname.txt");
+    expect(markdown.output).not.toContain("## weird\nname.txt");
+    expect(markdown.output).toContain("## tab\\tname.txt");
+    const xml = pack({ root: dir, format: "xml", tree: false });
+    expect(xml.output).toContain('path="weird&#10;name.txt"');
+    expect(xml.output).toContain('path="tab&#9;name.txt"');
+  });
+
   it("respects token budget by dropping low-priority files", () => {
     const root = fixture();
     const tiny = pack({ root, maxTokens: 80, format: "markdown", tree: false });

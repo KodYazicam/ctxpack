@@ -712,7 +712,27 @@ function startMcp(): void {
     });
 }
 
+/**
+ * A closed output stream (the usual case: `ctxpack . | head`) raises EPIPE.
+ * Node's default is an unhandled 'error' event with a stack trace; a CLI
+ * should just stop. `exit` is injectable so the behaviour is unit-testable.
+ */
+export function trapBrokenPipe(
+  stream: { on(event: "error", listener: (error: Error) => void): unknown },
+  exit: (code: number) => void = process.exit,
+): void {
+  stream.on("error", (error) => {
+    if ((error as NodeJS.ErrnoException).code === "EPIPE") {
+      exit(0);
+      return;
+    }
+    throw error;
+  });
+}
+
 if (invokedDirectly(import.meta.url)) {
+  trapBrokenPipe(process.stdout);
+  trapBrokenPipe(process.stderr);
   const argv = process.argv.slice(2);
   if (argv[0] === "mcp" && !argv.includes("-h") && !argv.includes("--help")) {
     const rest = argv.slice(1);

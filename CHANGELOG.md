@@ -5,7 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.6.1] - 2026-12-16
+
+A correctness release for the walker and for secret handling: ignore matching
+now works on UTF-8 bytes like git's wildmatch, redaction covers unquoted YAML
+assignments and every routable GitLab token prefix, and public SSH keys are
+packed again. A seeded packing-contract test pins the invariants that must hold
+for every budget, format, and split.
+
+Related: [#159 - fix(gitignore): match git's byte-oriented wildmatch for non-ASCII paths](https://github.com/KodYazicam/ctxpack/pull/159), [#160 - fix(secrets): unquoted YAML values, more GitLab prefixes, public keys](https://github.com/KodYazicam/ctxpack/pull/160).
 
 ### Added
 
@@ -13,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secret-named, exactly like `key=value` already was.
 - GitLab token prefixes beyond `glpat-` (`glptt-`, `glrt-`, `gloas-`,
   `gldt-`, `glsoat-`, `glcbt-`, `glft-`, `glimt-`) are redacted.
+- A seeded packing-contract test packs a random repository at several budgets
+  and formats and checks what the API promises regardless of ranking: the
+  budget holds once the empty render fits, every candidate is kept or dropped
+  exactly once, secret files never appear, the JSON/XML/markdown document
+  agrees with the kept list, and split parts keep every file once, in order,
+  within their budget (a single oversized file excepted).
+
+### Changed
+
+- The README budget note now says that the generated intro counts toward the
+  budget too, which the packing-contract test enforces: an empty JSON pack
+  costs more than an empty markdown one.
 
 ### Fixed
 
@@ -21,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Previously `?.txt` hid `é.txt`, which git keeps.
 - Public SSH keys (`id_rsa.pub`, `id_ed25519.pub`, …) are packed again: only
   the private halves stay in the secret-file denylist.
+
+### Pull requests
+
+- [#159 - fix(gitignore): match git's byte-oriented wildmatch for non-ASCII paths](https://github.com/KodYazicam/ctxpack/pull/159)
+- [#160 - fix(secrets): unquoted YAML values, more GitLab prefixes, public keys](https://github.com/KodYazicam/ctxpack/pull/160)
+
+**Full changelog:** [v1.6.0...v1.6.1](https://github.com/KodYazicam/ctxpack/compare/v1.6.0...v1.6.1)
 
 ## [1.6.0] - 2026-12-16
 

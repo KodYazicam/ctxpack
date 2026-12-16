@@ -11,6 +11,12 @@ export {
 export { estimateTokens, heuristicTokens } from "./tokens.js";
 export { findSecrets, redactSecrets } from "./secrets.js";
 export { walkFiles, buildTree } from "./walk.js";
+export {
+  combinePathFilters,
+  parsePathList,
+  readPathLists,
+  type ReadPathListsOptions,
+} from "./pathlist.js";
 export { collectStats, formatStats, type RepoStats, type StatsOptions, type ExtensionStats, type FileStats } from "./stats.js";
 export { changedFiles, type ChangedFilesOptions } from "./git.js";
 export { run as runCli } from "./cli.js";

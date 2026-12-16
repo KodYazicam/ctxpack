@@ -349,3 +349,20 @@ describe("walkFiles include globs", () => {
     ).toEqual(["docs/a.md"]);
   });
 });
+
+describe("walkFiles onlyPaths", () => {
+  it("matches exact paths, not globs, after normalizing ./ and separators", () => {
+    const root = temp("ctxpack-only-");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src", "a.ts"), "a\n");
+    writeFileSync(join(root, "src", "b.ts"), "b\n");
+
+    expect(walkFiles({ root, onlyPaths: ["./src/a.ts"] }).map((file) => file.path)).toEqual([
+      "src/a.ts",
+    ]);
+    // A listed path is literal: [ab] is a file name here, not a class.
+    expect(walkFiles({ root, onlyPaths: ["src/[ab].ts"] })).toEqual([]);
+    // An explicit empty filter keeps nothing.
+    expect(walkFiles({ root, onlyPaths: [] })).toEqual([]);
+  });
+});

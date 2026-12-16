@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stripe publishable keys (`pk_live_`) are no longer redacted: Stripe expects
+  them in client-side code and they grant no account access. Secret
+  (`sk_live_`) and restricted (`rk_live_`) keys still are.
 - A JSON pack with fractional `tokens` or `size` metadata is rejected with a
   clear `files[i]` error instead of producing a diff that violates the MCP
   output schema.

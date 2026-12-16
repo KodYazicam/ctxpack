@@ -63,7 +63,10 @@ const PATTERNS: SecretPattern[] = [
   { kind: "openai-key", regex: /\bsk-[A-Za-z0-9]{32,}\b/g },
   { kind: "anthropic-key", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "huggingface-token", regex: /\bhf_[A-Za-z0-9]{30,}\b/g },
-  { kind: "stripe-key", regex: /\b(?:sk|rk|pk)_live_[A-Za-z0-9]{16,}\b/g },
+  // pk_live_ is Stripe's publishable key: it is meant for client-side code and
+  // grants no account access, so it is not a secret. sk_ (secret) and rk_
+  // (restricted) are.
+  { kind: "stripe-key", regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/g },
   { kind: "stripe-webhook", regex: /\bwhsec_[A-Za-z0-9]{16,}\b/g },
   { kind: "sendgrid-key", regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/g },
   { kind: "slack-token", regex: /\bx(?:ox[baprs]|app)-[A-Za-z0-9-]{10,}\b/g },

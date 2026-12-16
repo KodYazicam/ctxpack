@@ -5,12 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.7.0] - 2026-12-16
+
+A feature, performance, correctness, and security release. The composite
+action can select a config file or ignore the one in the packed path,
+splitting a large pack now costs what fits instead of the whole remainder,
+and secret scanning and redaction stay linear on very long lines. The shipped
+config schema is importable and matches what the loader accepts, Stripe
+publishable keys are no longer redacted, fractional pack metadata is rejected
+with a clear error, and a smaller split run cleans up the parts of a larger
+one.
+
+Related: [#162 - fix(secrets): keep scanning linear on long lines](https://github.com/KodYazicam/ctxpack/pull/162), [#164 - perf(pack): probe split parts exponentially](https://github.com/KodYazicam/ctxpack/pull/164), [#166 - fix(cli): remove stale split parts after a smaller run](https://github.com/KodYazicam/ctxpack/pull/166), [#168 - fix(diff): reject fractional token and size metadata](https://github.com/KodYazicam/ctxpack/pull/168), [#170 - fix(secrets): stop redacting Stripe publishable keys](https://github.com/KodYazicam/ctxpack/pull/170), [#172 - feat(action): config and no-config inputs](https://github.com/KodYazicam/ctxpack/pull/172), [#174 - chore: export the shipped schema and align it with the loader](https://github.com/KodYazicam/ctxpack/pull/174).
 
 ### Added
 
 - The composite action gains `config` and `no-config` inputs, so a workflow
-  can select a config file or ignore the one in the packed path.
+  can select a config file or ignore the one in the packed path. `no-config`
+  wins when both are set, and both accept the same case-insensitive booleans
+  as the other flags.
+  ([#172](https://github.com/KodYazicam/ctxpack/pull/172), closes
+  [#171](https://github.com/KodYazicam/ctxpack/issues/171))
 
 ### Changed
 
@@ -18,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binary-searching the whole remainder for every part. A small
   `--split-tokens` over many large files went from quadratic (100 files took
   101 s) to proportional to the files that fit.
+  ([#164](https://github.com/KodYazicam/ctxpack/pull/164), closes
+  [#163](https://github.com/KodYazicam/ctxpack/issues/163))
 
 ### Fixed
 
@@ -25,16 +42,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@kodyazicam/ctxpack/ctxpack.schema.json` (and the package metadata as
   `@kodyazicam/ctxpack/package.json`), and its `$schema` / `header`
   constraints match what `loadConfig()` accepts.
+  ([#174](https://github.com/KodYazicam/ctxpack/pull/174), closes
+  [#173](https://github.com/KodYazicam/ctxpack/issues/173))
 - Stripe publishable keys (`pk_live_`) are no longer redacted: Stripe expects
   them in client-side code and they grant no account access. Secret
   (`sk_live_`) and restricted (`rk_live_`) keys still are.
+  ([#170](https://github.com/KodYazicam/ctxpack/pull/170), closes
+  [#169](https://github.com/KodYazicam/ctxpack/issues/169))
 - A JSON pack with fractional `tokens` or `size` metadata is rejected with a
   clear `files[i]` error instead of producing a diff that violates the MCP
   output schema.
+  ([#168](https://github.com/KodYazicam/ctxpack/pull/168), closes
+  [#167](https://github.com/KodYazicam/ctxpack/issues/167))
 - A split run removes the leftover parts of a previous, larger series once
   the new parts are written. Only files that are recognizably ctxpack output
   are deleted; an unrelated file with the same numbered name survives, and a
   failed run deletes nothing.
+  ([#166](https://github.com/KodYazicam/ctxpack/pull/166), closes
+  [#165](https://github.com/KodYazicam/ctxpack/issues/165))
 
 ### Security
 
@@ -42,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key-name patterns are anchored to a token boundary instead of being retried
   at every offset of a long run, which took minutes on a minified or crafted
   file.
+  ([#162](https://github.com/KodYazicam/ctxpack/pull/162), closes
+  [#161](https://github.com/KodYazicam/ctxpack/issues/161))
+
+**Full changelog:** [v1.6.1...v1.7.0](https://github.com/KodYazicam/ctxpack/compare/v1.6.1...v1.7.0)
 
 ## [1.6.1] - 2026-12-16
 

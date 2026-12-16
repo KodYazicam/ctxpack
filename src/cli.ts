@@ -25,7 +25,8 @@ Usage:
 
 MCP:
   ctxpack mcp starts a stdio Model Context Protocol server for AI agents.
-  Tools: pack_context, estimate_tokens, scan_secrets, diff_context.
+  Tools: pack_context, estimate_tokens, scan_secrets, diff_context,
+  stats_context.
 
 Diff:
   ctxpack diff compares two directories or JSON packs: added, removed, and
@@ -101,6 +102,7 @@ go to stderr. The server exposes:
   estimate_tokens  Estimate the token cost of a text string.
   scan_secrets     Find secret-like values in a repository or text.
   diff_context     Compare two directories or JSON packs.
+  stats_context    Summarize files, bytes, tokens, extensions, and secrets.
 
 Example client configuration:
 

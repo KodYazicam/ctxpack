@@ -3,6 +3,7 @@ import { findSecrets, type SecretHit } from "./secrets.js";
 import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { diffSnapshots, formatDiff, readSnapshot, type SnapshotDiff } from "./diff.js";
+import { collectStats, type RepoStats } from "./stats.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
 
@@ -154,4 +155,27 @@ export function diffContext(input: DiffContextInput): DiffContextOutput {
 
 export function estimateTextTokens(text: string): number {
   return estimateTokens(text);
+}
+
+export interface StatsContextInput {
+  root?: string;
+  top?: number;
+  include?: string[];
+  ignore?: string[];
+  maxFileBytes?: number;
+}
+
+/**
+ * What a pack of `root` would contain, without rendering it: file count,
+ * bytes, estimated tokens, secret-like hits, extensions, and the largest
+ * files. Mirrors the CLI `ctxpack stats` and shares its walker options.
+ */
+export function statsContext(input: StatsContextInput = {}): RepoStats {
+  return collectStats({
+    root: resolve(input.root ?? process.cwd()),
+    top: input.top,
+    include: input.include?.filter(Boolean),
+    ignore: input.ignore?.filter(Boolean),
+    maxFileBytes: input.maxFileBytes,
+  });
 }

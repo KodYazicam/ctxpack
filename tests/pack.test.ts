@@ -338,6 +338,28 @@ describe("pack", () => {
     expect(result.output).not.toContain("packages/generated");
   });
 
+  it("ranks nested src/lib, tests, and docs like their root counterparts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-rank-"));
+    const write = (rel: string, body: string) => {
+      const abs = join(dir, rel);
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, body);
+    };
+    // Identical content and size: only the path rules can separate them.
+    const body = "export const value = 1;\n";
+    write("packages/ui/src/a.ts", body);
+    write("packages/ui/tests/a.ts", body);
+    write("packages/ui/core/a.ts", body);
+    write("packages/ui/zzz/a.ts", body);
+    const result = pack({ root: dir, maxTokens: 20_000, tree: false });
+    expect(result.files.map((file) => file.path)).toEqual([
+      "packages/ui/src/a.ts",
+      "packages/ui/tests/a.ts",
+      "packages/ui/core/a.ts",
+      "packages/ui/zzz/a.ts",
+    ]);
+  });
+
   it("emits xml and json", () => {
     const root = fixture();
     const xml = pack({ root, format: "xml", tree: false });

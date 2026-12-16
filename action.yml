@@ -35,6 +35,10 @@ inputs:
     description: Comma- or newline-separated ignore files, read as gitignore-style globs.
     required: false
     default: ""
+  files-from:
+    description: Comma- or newline-separated path-list files; only pack the paths they list.
+    required: false
+    default: ""
   max-file-bytes:
     description: Truncate files larger than this many bytes. Empty uses the CLI default (200000).
     required: false
@@ -108,6 +112,7 @@ runs:
         INPUT_INCLUDE: ${{ inputs.include }}
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_IGNORE_FILE: ${{ inputs.ignore-file }}
+        INPUT_FILES_FROM: ${{ inputs.files-from }}
         INPUT_MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
         INPUT_SPLIT_TOKENS: ${{ inputs.split-tokens }}
         INPUT_HEADER: ${{ inputs.header }}
@@ -194,6 +199,7 @@ runs:
         add_globs --include "$INPUT_INCLUDE"
         add_globs --ignore "$INPUT_IGNORE"
         add_globs --ignore-file "$INPUT_IGNORE_FILE"
+        add_globs --files-from "$INPUT_FILES_FROM"
 
         tmp_summary="$(mktemp "${RUNNER_TEMP:-/tmp}/ctxpack-summary.XXXXXX")"
         args+=(--summary "$tmp_summary")

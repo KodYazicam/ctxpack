@@ -227,6 +227,19 @@ export function createMcpServer(): McpServer {
           .string()
           .min(1)
           .describe("Directory or JSON pack to compare against the baseline."),
+        include: z
+          .array(z.string())
+          .optional()
+          .describe("Only compare paths matching these globs (directory sides only)."),
+        ignore: z
+          .array(z.string())
+          .optional()
+          .describe("Extra gitignore-style globs to exclude (directory sides only)."),
+        maxFileBytes: maxFileBytesSchema,
+        defaultIgnores: z
+          .boolean()
+          .optional()
+          .describe("Apply the built-in noise ignores. Default: true."),
       }),
       outputSchema: z.object({
         before: snapshotSide,

@@ -20,7 +20,7 @@ secret-like strings. Nothing is uploaded. There is no API key.
 Usage:
   ctxpack [dir] [options]
   ctxpack mcp
-  ctxpack diff <before> <after> [--json]
+  ctxpack diff <before> <after> [options]
   ctxpack stats [dir] [options]
 
 MCP:
@@ -124,10 +124,22 @@ function diffHelp(): string {
 ctxpack diff — compare two context snapshots
 
 Usage:
-  ctxpack diff <before> <after> [--json]
+  ctxpack diff <before> <after> [options]
 
 Each side is either a directory (packed in memory without a token budget)
 or a JSON pack written by \`ctxpack --format json\`.
+
+Options:
+      --json               Print the structured result
+      --include <glob>     Only compare matching paths (repeatable; ! excludes)
+      --ignore <glob>      Extra ignore glob (repeatable)
+      --max-file-bytes <n> Truncate files larger than n bytes
+      --no-default-ignores Disable built-in ignores
+      --default-ignores    Re-enable built-in ignores (default)
+  -h, --help               Show this help
+
+The walker options apply to directory sides; a JSON pack already carries
+the filters it was written with.
 
 Output:
   before / after / delta lines, then added, removed, and changed files
@@ -346,36 +358,91 @@ function parseArgs(argv: string[]): Args {
 }
 
 function runDiff(argv: string[]): number {
-  let json = false;
+  const rest = [...argv];
   const paths: string[] = [];
+  const include: string[] = [];
+  const ignore: string[] = [];
+  let json = false;
   let positionalOnly = false;
-  for (const token of argv) {
-    if (!positionalOnly) {
+  let maxFileBytes: number | undefined;
+  let defaultIgnores: boolean | undefined;
+
+  try {
+    while (rest.length) {
+      let token = rest.shift() as string;
+      if (positionalOnly) {
+        paths.push(token);
+        continue;
+      }
       if (token === "--") {
         positionalOnly = true;
         continue;
       }
-      if (token === "-h" || token === "--help") {
-        console.log(diffHelp());
-        return 0;
+      let inline: string | undefined;
+      if (token.startsWith("--")) {
+        const eq = token.indexOf("=");
+        if (eq !== -1) {
+          inline = token.slice(eq + 1);
+          token = token.slice(0, eq);
+        }
       }
-      if (token === "--json") {
-        json = true;
-        continue;
+      const take = (flag: string): string => {
+        if (inline !== undefined) {
+          const current = inline;
+          inline = undefined;
+          if (current === "") throw new Error(`${flag} requires a value`);
+          return current;
+        }
+        const next = rest.shift();
+        if (next === undefined || next === "" || next.startsWith("-")) {
+          throw new Error(`${flag} requires a value`);
+        }
+        return next;
+      };
+      let takesValue = false;
+      switch (token) {
+        case "-h":
+        case "--help":
+          console.log(diffHelp());
+          return 0;
+        case "--json":
+          json = true;
+          break;
+        case "--include":
+          takesValue = true;
+          include.push(take(token));
+          break;
+        case "--ignore":
+          takesValue = true;
+          ignore.push(take(token));
+          break;
+        case "--max-file-bytes":
+          takesValue = true;
+          maxFileBytes = Number(take(token));
+          break;
+        case "--no-default-ignores":
+          defaultIgnores = false;
+          break;
+        case "--default-ignores":
+          defaultIgnores = true;
+          break;
+        default:
+          if (token.startsWith("-")) throw new Error(`Unknown option: ${token}`);
+          paths.push(token);
       }
-      if (token.startsWith("-")) {
-        console.error(`Unknown option: ${token}`);
-        return 1;
-      }
+      if (inline !== undefined && !takesValue) throw new Error(`${token} does not take a value`);
     }
-    paths.push(token);
-  }
-  if (paths.length !== 2) {
-    console.error("diff requires exactly two paths: ctxpack diff <before> <after>");
-    return 1;
-  }
-  try {
-    const diff = diffSnapshots(readSnapshot(resolve(paths[0])), readSnapshot(resolve(paths[1])));
+    if (paths.length !== 2) {
+      throw new Error("diff requires exactly two paths: ctxpack diff <before> <after>");
+    }
+    if (maxFileBytes !== undefined && (!Number.isInteger(maxFileBytes) || maxFileBytes <= 0)) {
+      throw new Error("--max-file-bytes must be a positive integer");
+    }
+    const options = { include, ignore, maxFileBytes, defaultIgnores };
+    const diff = diffSnapshots(
+      readSnapshot(resolve(paths[0]), options),
+      readSnapshot(resolve(paths[1]), options),
+    );
     process.stdout.write(json ? `${JSON.stringify(diff, null, 2)}\n` : formatDiff(diff));
     return 0;
   } catch (error) {

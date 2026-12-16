@@ -46,15 +46,29 @@ export interface SnapshotDiff {
 }
 
 /**
+ * Options for a directory side. JSON pack sides already carry the filters
+ * they were written with, so these only affect a directory.
+ */
+export interface SnapshotOptions {
+  maxTokens?: number;
+  include?: string[];
+  ignore?: string[];
+  maxFileBytes?: number;
+  defaultIgnores?: boolean;
+}
+
+/**
  * Read a snapshot from a directory or from a JSON pack written by
  * `ctxpack --format json`.
  *
  * A directory is packed in memory without a token budget by default, so the
  * diff sees every file: a budget would drop files by rank and could turn a
  * small edit into phantom added/removed entries. Pass `maxTokens` to compare
- * a deliberately budgeted view instead.
+ * a deliberately budgeted view instead. The walker filters (`include`,
+ * `ignore`, `maxFileBytes`, `defaultIgnores`) mirror the CLI flags of the
+ * same name so a directory side matches a pack produced with them.
  */
-export function readSnapshot(path: string, options: { maxTokens?: number } = {}): Snapshot {
+export function readSnapshot(path: string, options: SnapshotOptions = {}): Snapshot {
   let isDirectory: boolean;
   try {
     isDirectory = statSync(path).isDirectory();
@@ -66,6 +80,10 @@ export function readSnapshot(path: string, options: { maxTokens?: number } = {})
     const result = pack({
       root: path,
       maxTokens: options.maxTokens ?? Number.MAX_SAFE_INTEGER,
+      include: options.include?.filter(Boolean),
+      extraIgnore: options.ignore?.filter(Boolean),
+      maxFileBytes: options.maxFileBytes,
+      defaultIgnores: options.defaultIgnores,
     });
     const files = result.files.map((file) => ({
       path: file.path,

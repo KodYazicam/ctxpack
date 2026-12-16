@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stats_context` tool) scopes the scan to a git diff, exactly like pack:
   `--changed` is `--since HEAD`, `--staged` compares the index, and `--staged
   --since <ref>` compares the index to a ref.
+- `ctxpack diff` accepts the walker filters (`--include`, `--ignore`,
+  `--max-file-bytes`, `--no-default-ignores`) for directory sides, and the MCP
+  `diff_context` tool exposes the same inputs. A JSON pack side already
+  carries the filters it was written with.
 
 ### Fixed
 

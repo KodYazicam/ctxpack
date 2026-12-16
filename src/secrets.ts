@@ -90,7 +90,10 @@ const PATTERNS: SecretPattern[] = [
   { kind: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
   {
     kind: "url-password",
-    regex: /\b([a-z][a-z0-9+.-]*:\/\/[^\s/:@]*):([^\s/@]+)@/gi,
+    // The scheme is capped at 64 bytes: an unbounded `[a-z0-9+.-]*` is
+    // retried at every word boundary of a long dotted run (a.a.a…), which is
+    // quadratic even when no URL is present. No real scheme comes close.
+    regex: /\b([a-z][a-z0-9+.-]{0,63}:\/\/[^\s/:@]*):([^\s/@]+)@/gi,
     replace: (match, [prefix, password]) =>
       isPlaceholderSecret(password) ? null : `${prefix}:${REDACTED}@`,
   },
@@ -104,8 +107,12 @@ const PATTERNS: SecretPattern[] = [
   },
   {
     kind: "generic-secret",
+    // The leading boundary keeps the scan linear: without it the greedy key
+    // body is retried at every offset of a long alphanumeric run, which is
+    // quadratic (a 200 KB minified line took minutes). A match can only start
+    // at the beginning of a run, where it can still reach any key inside it.
     regex: new RegExp(
-      `(["']?)(${SENSITIVE_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])([^"'\\n]{8,})\\4`,
+      `(["']?)(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])([^"'\\n]{8,})\\4`,
       "gi",
     ),
     replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
@@ -115,8 +122,10 @@ const PATTERNS: SecretPattern[] = [
   },
   {
     kind: "env-secret",
+    // Same boundary as generic-secret, plus `.`/`-`: a dotted or dashed run
+    // must be entered once at its start, not at every separator.
     regex: new RegExp(
-      `(?<![A-Za-z0-9_])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:["'\`;,\\]})]|#.*)?\\r?$)`,
+      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:["'\`;,\\]})]|#.*)?\\r?$)`,
       "gim",
     ),
     replace: (match, [key, separator, value]) =>

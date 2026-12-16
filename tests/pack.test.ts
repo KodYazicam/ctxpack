@@ -164,6 +164,29 @@ describe("secrets", () => {
     expect(result.count).toBe(1);
     expect(result.text).toContain("[REDACTED]");
   });
+
+  it("finds a secret split across lines, like redaction does", () => {
+    const text = 'password =\n  "hunter2hunter2"\n';
+    const hits = findSecrets(text);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].line).toBe(1);
+    expect(hits[0].snippet).not.toContain("hunter2");
+    expect(redactSecrets(text).count).toBe(1);
+  });
+
+  it("keeps line numbers correct after a multi-line match", () => {
+    const text = [
+      "head",
+      "-----BEGIN RSA PRIVATE KEY-----",
+      "body",
+      "-----END RSA PRIVATE KEY-----",
+      "tail",
+      'const k = "sk-abcdefghijklmnopqrstuvwxyz1234567890ab";',
+    ].join("\n");
+    const hits = findSecrets(text);
+    expect(hits.find((hit) => hit.kind === "private-key")?.line).toBe(2);
+    expect(hits.find((hit) => hit.kind === "openai-key")?.line).toBe(6);
+  });
 });
 
 describe("invokedDirectly", () => {

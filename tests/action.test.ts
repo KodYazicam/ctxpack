@@ -70,6 +70,8 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_MAX_FILE_BYTES: "",
     INPUT_SPLIT_TOKENS: "",
     INPUT_HEADER: "",
+    INPUT_CONFIG: "",
+    INPUT_NO_CONFIG: "false",
     INPUT_SINCE: "",
     INPUT_CHANGED: "false",
     INPUT_STAGED: "false",
@@ -169,6 +171,7 @@ describe("composite action", () => {
     for (const [key, value] of [
       ["INPUT_CHANGED", "yes"],
       ["INPUT_STAGED", "1"],
+      ["INPUT_NO_CONFIG", "maybe"],
     ] as const) {
       const run = runAction({ [key]: value });
       expect(run.status).not.toBe(0);
@@ -229,6 +232,24 @@ describe("composite action", () => {
     expect(args.filter((arg) => arg === "--ignore-file")).toHaveLength(2);
     expect(args).toContain(".ctxignore");
     expect(args).toContain("rules/extra.ignore");
+  });
+
+  it("passes a config file, and --no-config wins over it", () => {
+    const plain = runAction();
+    expect(plain.args).not.toContain("--config");
+    expect(plain.args).not.toContain("--no-config");
+
+    const custom = runAction({ INPUT_CONFIG: "ci/ctxpack.json" });
+    expect(custom.status).toBe(0);
+    const customArgs = custom.args as string[];
+    const configAt = customArgs.indexOf("--config");
+    expect(configAt).toBeGreaterThanOrEqual(0);
+    expect(customArgs[configAt + 1]).toBe("ci/ctxpack.json");
+
+    const off = runAction({ INPUT_CONFIG: "ci/ctxpack.json", INPUT_NO_CONFIG: "TRUE" });
+    expect(off.status).toBe(0);
+    expect(off.args).toContain("--no-config");
+    expect(off.args).not.toContain("--config");
   });
 
   it("passes --files-from entries", () => {

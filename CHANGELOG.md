@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The composite action gains `config` and `no-config` inputs, so a workflow
+  can select a config file or ignore the one in the packed path.
+
 ### Changed
 
 - Splitting a pack probes the part size exponentially instead of

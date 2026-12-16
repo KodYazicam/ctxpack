@@ -1,0 +1,3 @@
+lin_api_{{a:40}}
+===== expected =====
+[REDACTED]

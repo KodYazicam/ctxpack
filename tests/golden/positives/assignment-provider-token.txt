@@ -1,0 +1,3 @@
+OPENAI_API_KEY=sk-{{a:32}}
+===== expected =====
+OPENAI_API_KEY=[REDACTED]

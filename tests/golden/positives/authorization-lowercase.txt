@@ -1,0 +1,3 @@
+authorization: bearer abcdefgh12345678
+===== expected =====
+authorization: bearer [REDACTED]

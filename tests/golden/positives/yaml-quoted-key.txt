@@ -1,0 +1,3 @@
+'api_key': 'correct-horse-battery'
+===== expected =====
+'api_key': '[REDACTED]'

@@ -1,0 +1,3 @@
+sk-proj-{{a:24}}
+===== expected =====
+[REDACTED]

@@ -1,0 +1,3 @@
+sk_live_{{a:16}}
+===== expected =====
+[REDACTED]

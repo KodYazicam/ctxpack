@@ -1,0 +1,3 @@
+xoxb-{{a:12}}
+===== expected =====
+[REDACTED]

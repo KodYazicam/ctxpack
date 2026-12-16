@@ -1,0 +1,3 @@
+gsk_{{a:40}}
+===== expected =====
+[REDACTED]

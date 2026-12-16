@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { findSecrets, isPlaceholderSecret, redactSecrets } from "../src/secrets.js";
+
+function kinds(text: string): string[] {
+  return findSecrets(text).map((hit) => hit.kind);
+}
+
+describe("secret redaction gaps", () => {
+  it("redacts unquoted KEY=value for secret-named keys", () => {
+    const text = "DB_PASSWORD=hunter2hunter2\n";
+    expect(kinds(text)).toContain("env-secret");
+    expect(redactSecrets(text).text).toBe("DB_PASSWORD=[REDACTED]\n");
+
+    expect(redactSecrets("API_KEY=abcdef123456").text).toBe("API_KEY=[REDACTED]");
+    expect(redactSecrets("GITHUB_TOKEN=ghp_aaaaaaaaaaaaaaaaaaaaaaaa").count).toBe(1);
+    // Too short, quoted, or a placeholder is not a secret.
+    expect(redactSecrets("DB_PASSWORD=short").text).toBe("DB_PASSWORD=short");
+    expect(redactSecrets('DB_PASSWORD="hunter2hunter2"').text).toBe(
+      'DB_PASSWORD="[REDACTED]"',
+    );
+    for (const placeholder of [
+      "changeme",
+      "your_password",
+      "<your-password>",
+      "${DB_PASSWORD}",
+      "process.env.DB_PASSWORD",
+      "xxxxxxxx",
+    ]) {
+      expect(redactSecrets(`DB_PASSWORD=${placeholder}`).text, placeholder).toBe(
+        `DB_PASSWORD=${placeholder}`,
+      );
+    }
+  });
+
+  it("redacts quoted JSON and YAML keys", () => {
+    expect(redactSecrets('{"password": "correct-horse-battery"}').text).toBe(
+      '{"password": "[REDACTED]"}',
+    );
+    expect(redactSecrets('{"db_password": "correct-horse-battery"}').text).toBe(
+      '{"db_password": "[REDACTED]"}',
+    );
+    expect(redactSecrets("password: 'correct-horse-battery'").text).toBe(
+      "password: '[REDACTED]'",
+    );
+    expect(redactSecrets('client_secret: "correct-horse-battery"').text).toBe(
+      'client_secret: "[REDACTED]"',
+    );
+  });
+
+  it("redacts only the password of URL credentials", () => {
+    const url = "postgres://admin:S3cretPassw0rd@db:5432/prod";
+    expect(kinds(url)).toContain("url-password");
+    expect(redactSecrets(url).text).toBe("postgres://admin:[REDACTED]@db:5432/prod");
+
+    expect(redactSecrets("https://user:p%40ssw0rd@example.com/path").text).toBe(
+      "https://user:[REDACTED]@example.com/path",
+    );
+    // No password, or a placeholder one: untouched.
+    expect(redactSecrets("postgres://admin@db:5432/prod").text).toBe(
+      "postgres://admin@db:5432/prod",
+    );
+    expect(redactSecrets("postgres://admin:${DB_PASSWORD}@db:5432/prod").text).toBe(
+      "postgres://admin:${DB_PASSWORD}@db:5432/prod",
+    );
+  });
+
+  it("redacts Authorization Basic and Bearer credentials", () => {
+    expect(redactSecrets("Authorization: Bearer abcdefgh12345678").text).toBe(
+      "Authorization: Bearer [REDACTED]",
+    );
+    expect(redactSecrets("authorization: Basic dXNlcjpwYXNzd29yZA==").text).toBe(
+      "authorization: Basic [REDACTED]",
+    );
+    expect(redactSecrets('Authorization: "Bearer abcdefgh12345678"').text).toBe(
+      'Authorization: "Bearer [REDACTED]"',
+    );
+    expect(redactSecrets("Authorization: Bearer ${TOKEN}").text).toBe(
+      "Authorization: Bearer ${TOKEN}",
+    );
+    expect(redactSecrets("Authorization: Bearer process.env.TOKEN").text).toBe(
+      "Authorization: Bearer process.env.TOKEN",
+    );
+  });
+
+  it("recognizes placeholders", () => {
+    for (const value of [
+      "",
+      "   ",
+      "changeme",
+      "change_me",
+      "placeholder",
+      "example",
+      "dummy",
+      "redacted",
+      "your_token",
+      "<token>",
+      "${TOKEN}",
+      "process.env.TOKEN",
+      "xxxx",
+      "[REDACTED]",
+      '"changeme"',
+    ]) {
+      expect(isPlaceholderSecret(value), value).toBe(true);
+    }
+    for (const value of ["hunter2hunter2", "correct-horse-battery", "dXNlcjpwYXNz"]) {
+      expect(isPlaceholderSecret(value), value).toBe(false);
+    }
+  });
+
+  it("keeps findSecrets and redactSecrets consistent", () => {
+    const samples = [
+      "DB_PASSWORD=hunter2hunter2",
+      '{"password": "correct-horse-battery"}',
+      "postgres://admin:S3cretPassw0rd@db:5432/prod",
+      "Authorization: Bearer abcdefgh12345678",
+      "Authorization: Basic dXNlcjpwYXNzd29yZA==",
+      "const key = 'sk-abcdefghijklmnopqrstuvwxyz1234567890ab';",
+    ];
+    for (const sample of samples) {
+      const found = findSecrets(sample);
+      const redacted = redactSecrets(sample);
+      expect(found.length, sample).toBeGreaterThan(0);
+      expect(redacted.count, sample).toBeGreaterThan(0);
+    }
+  });
+});

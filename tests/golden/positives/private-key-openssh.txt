@@ -1,0 +1,5 @@
+-----BEGIN {{OPENSSH}} PRIVATE KEY-----
+b3BlbnNzaC1rZXk
+-----END {{OPENSSH}} PRIVATE KEY-----
+===== expected =====
+[REDACTED]

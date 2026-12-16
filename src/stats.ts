@@ -1,5 +1,6 @@
 import { extname } from "node:path";
 import { assertRoot } from "./pack.js";
+import { filterSecretFiles } from "./secret-files.js";
 import { findSecrets } from "./secrets.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
@@ -11,8 +12,10 @@ export interface StatsOptions {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
-  /** Apply the built-in noise ignores. Defaults to true. */
+  /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;
+  /** CLI-only escape hatch for the secret-file denylist. */
+  allowSecretFiles?: boolean;
   /**
    * Exact relative paths to keep, e.g. the files changed since a git ref.
    * Composes with include / ignore exactly like `pack()`.
@@ -56,14 +59,18 @@ export function collectStats(options: StatsOptions): RepoStats {
   if (!Number.isInteger(top) || top < 0) {
     throw new Error("top must be a non-negative integer");
   }
-  const files = walkFiles({
-    root: options.root,
-    include: options.include,
-    extraIgnore: options.ignore,
-    maxFileBytes: options.maxFileBytes,
-    defaultIgnores: options.defaultIgnores,
-    onlyPaths: options.onlyPaths,
-  });
+  const files = filterSecretFiles(
+    walkFiles({
+      root: options.root,
+      include: options.include,
+      extraIgnore: options.ignore,
+      maxFileBytes: options.maxFileBytes,
+      defaultIgnores: options.defaultIgnores,
+      allowSecretFiles: options.allowSecretFiles,
+      onlyPaths: options.onlyPaths,
+    }),
+    options.allowSecretFiles,
+  );
 
   let bytes = 0;
   let tokens = 0;

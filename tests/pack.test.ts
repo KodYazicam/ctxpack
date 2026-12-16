@@ -7,6 +7,7 @@ import {
   readFileSync,
   symlinkSync,
 } from "node:fs";
+import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { pack } from "../src/pack.js";
 import { estimateTokens, estimateTokensOfFiles, heuristicTokens } from "../src/tokens.js";
 import { redactSecrets, findSecrets } from "../src/secrets.js";
-import { run } from "../src/cli.js";
+import { run, trapBrokenPipe } from "../src/cli.js";
 import { invokedDirectly } from "../src/main.js";
 import { buildTree, walkFiles } from "../src/walk.js";
 import { packageVersion } from "../src/version.js";
@@ -832,5 +833,16 @@ describe("examples/demo", () => {
 
     // Same tree, same bytes: ordering and ranking are deterministic.
     expect(pack({ root, maxTokens: 100_000 }).output).toBe(result.output);
+  });
+});
+
+describe("broken pipe", () => {
+  it("exits quietly on EPIPE and rethrows other stream errors", () => {
+    const stream = new EventEmitter();
+    const codes: number[] = [];
+    trapBrokenPipe(stream, (code) => codes.push(code));
+    stream.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    expect(codes).toEqual([0]);
+    expect(() => stream.emit("error", new Error("boom"))).toThrow("boom");
   });
 });

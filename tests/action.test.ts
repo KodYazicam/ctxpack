@@ -68,6 +68,7 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_IGNORE_FILE: "",
     INPUT_MAX_FILE_BYTES: "",
     INPUT_SPLIT_TOKENS: "",
+    INPUT_HEADER: "",
     INPUT_REDACT: "true",
     INPUT_TREE: "true",
     INPUT_FAIL_ON_SECRETS: "false",
@@ -121,6 +122,15 @@ describe("composite action", () => {
     expect(split.status).toBe(0);
     expect(split.args).toContain("--split-tokens");
     expect(split.args).toContain("60000");
+  });
+
+  it("passes --header only when set", () => {
+    const plain = runAction();
+    expect(plain.args).not.toContain("--header");
+    const withHeader = runAction({ INPUT_HEADER: "Review this diff for bugs." });
+    expect(withHeader.status).toBe(0);
+    expect(withHeader.args).toContain("--header");
+    expect(withHeader.args).toContain("Review this diff for bugs.");
   });
 
   it("passes --fail-on-secrets when asked", () => {

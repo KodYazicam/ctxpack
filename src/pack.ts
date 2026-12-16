@@ -20,6 +20,11 @@ export interface PackOptions {
   skipPaths?: string[];
   /** Exact relative paths to keep (e.g. files changed since a git ref). */
   onlyPaths?: string[];
+  /**
+   * Text prepended to the pack: an instruction, a ticket, or a note for the
+   * model. It counts against the token budget like any other output.
+   */
+  header?: string;
 }
 
 export interface PackedFile {
@@ -72,6 +77,10 @@ export function pack(options: PackOptions): PackResult {
   if (format !== "markdown" && format !== "xml" && format !== "json") {
     throw new Error(`format must be markdown, xml, or json (got: ${String(format)})`);
   }
+  if (options.header !== undefined && typeof options.header !== "string") {
+    throw new Error("header must be a string");
+  }
+  const header = options.header ?? "";
   assertRoot(options.root);
 
   const entries = walkFiles({
@@ -111,7 +120,7 @@ export function pack(options: PackOptions): PackResult {
 
   const kept: PackedFile[] = [];
   const dropped: PackedFile[] = [];
-  let used = estimateTokens(render({ files: [], tree: "", format, root: options.root }));
+  let used = estimateTokens(render({ files: [], tree: "", format, root: options.root, header }));
 
   for (const file of ranked) {
     const { _score, ...rest } = file;
@@ -125,17 +134,17 @@ export function pack(options: PackOptions): PackResult {
     used += cost;
   }
 
-  let packed = renderPack(kept, treeEnabled, format, options.root);
+  let packed = renderPack(kept, treeEnabled, format, options.root, header);
   if (packed.tokens > maxTokens && kept.length > 0) {
     // The per-file estimate does not know about the tree, headings, or JSON
     // punctuation. Trim to the largest prefix that actually fits.
     let low = 0;
     let high = kept.length;
     let best = 0;
-    if (renderPack(kept.slice(0, 0), treeEnabled, format, options.root).tokens <= maxTokens) {
+    if (renderPack(kept.slice(0, 0), treeEnabled, format, options.root, header).tokens <= maxTokens) {
       while (low <= high) {
         const mid = Math.floor((low + high) / 2);
-        if (renderPack(kept.slice(0, mid), treeEnabled, format, options.root).tokens <= maxTokens) {
+        if (renderPack(kept.slice(0, mid), treeEnabled, format, options.root, header).tokens <= maxTokens) {
           best = mid;
           low = mid + 1;
         } else {
@@ -144,13 +153,13 @@ export function pack(options: PackOptions): PackResult {
       }
     }
     for (const file of kept.splice(best)) dropped.push({ ...file, kept: false });
-    packed = renderPack(kept, treeEnabled, format, options.root);
+    packed = renderPack(kept, treeEnabled, format, options.root, header);
   }
   // Guard against estimator rounding at the boundary.
   while (packed.tokens > maxTokens && kept.length > 0) {
     const file = kept.pop() as PackedFile;
     dropped.push({ ...file, kept: false });
-    packed = renderPack(kept, treeEnabled, format, options.root);
+    packed = renderPack(kept, treeEnabled, format, options.root, header);
   }
 
   // The result describes the pack, not every walked file: a secret (or a
@@ -182,6 +191,8 @@ export interface SplitPackOptions {
   maxTokens: number;
   format?: OutputFormat;
   tree?: boolean;
+  /** Text prepended to every part, exactly like a one-shot pack. */
+  header?: string;
 }
 
 /**
@@ -203,9 +214,12 @@ export function splitPack(files: PackedFile[], options: SplitPackOptions): PackP
   if (format !== "markdown" && format !== "xml" && format !== "json") {
     throw new Error(`format must be markdown, xml, or json (got: ${String(format)})`);
   }
+  if (options.header !== undefined && typeof options.header !== "string") {
+    throw new Error("header must be a string");
+  }
   const treeEnabled = options.tree !== false;
   const renderPart = (part: PackedFile[]) =>
-    renderPack(part, treeEnabled, format, options.root);
+    renderPack(part, treeEnabled, format, options.root, options.header ?? "");
   const toPart = (chosen: PackedFile[]): PackPart => {
     const rendered = renderPart(chosen);
     return {
@@ -257,9 +271,10 @@ function renderPack(
   treeEnabled: boolean,
   format: OutputFormat,
   root: string,
+  header: string,
 ): { tree: string; output: string; tokens: number } {
   const tree = treeEnabled ? buildTree(files.map((file) => file.path)) : "";
-  const output = render({ files, tree, format, root });
+  const output = render({ files, tree, format, root, header });
   return { tree, output, tokens: estimateTokens(output) };
 }
 
@@ -278,13 +293,17 @@ function render(input: {
   tree: string;
   format: OutputFormat;
   root: string;
+  header: string;
 }): string {
+  const trimmedHeader = input.header.trimEnd();
+  const header = trimmedHeader ? `${trimmedHeader}\n` : "";
   if (input.format === "json") {
     return JSON.stringify(
       {
         generator: "ctxpack",
         author: "KodYazicam",
         root: input.root,
+        ...(trimmedHeader ? { header: trimmedHeader } : {}),
         tree: input.tree,
         files: input.files.map(({ path, tokens, size, truncated, content }) => ({
           path,
@@ -306,14 +325,17 @@ function render(input: {
       )
       .join("\n");
     const tree = input.tree ? `<tree>\n${escapeXml(input.tree)}\n</tree>\n` : "";
-    return `<context generator="ctxpack" author="KodYazicam">\n${tree}${files}\n</context>\n`;
+    const head = trimmedHeader ? `<header>${escapeXml(trimmedHeader)}</header>\n` : "";
+    return `<context generator="ctxpack" author="KodYazicam">\n${head}${tree}${files}\n</context>\n`;
   }
-  const parts: string[] = [
+  const parts: string[] = [];
+  if (header) parts.push(trimmedHeader, ``);
+  parts.push(
     `# Context pack`,
     ``,
     `Generated by [ctxpack](https://github.com/KodYazicam/ctxpack) — KodYazicam.`,
     ``,
-  ];
+  );
   if (input.tree) {
     // A file name may itself contain a fence, so the tree needs a longer one
     // than any backtick run it contains, exactly like file content below.
@@ -327,7 +349,7 @@ function render(input: {
       `## ${displayPath(file.path)}`,
       ``,
       `${fence}${lang}`,
-      file.content.replace(/\s+$/, ""),
+      file.content.trimEnd(),
       fence,
       ``,
     );

@@ -44,6 +44,29 @@ describe("splitForEncoding", () => {
     expect(chunks.join("")).toBe(text);
   });
 
+  it("keeps a surrogate pair whole even when the size leaves no room", () => {
+    // Regression: with size 1 the boundary sat between a high and a low
+    // surrogate, the old code stepped back onto the chunk start, and the loop
+    // pushed an empty chunk forever (it ran out of memory instead of exiting).
+    const text = "a😀b";
+    for (const size of [1, 2, 3, 4]) {
+      const chunks = splitForEncoding(text, size);
+      expect(chunks.join("")).toBe(text);
+      for (const chunk of chunks) {
+        expect(chunk.length).toBeGreaterThan(0);
+        expect(isLowSurrogate(chunk.charCodeAt(0))).toBe(false);
+        expect(isHighSurrogate(chunk.charCodeAt(chunk.length - 1))).toBe(false);
+      }
+    }
+  });
+
+  it("always advances on emoji-only text", () => {
+    const text = "😀😀😀😀😀";
+    for (let size = 1; size <= 5; size += 1) {
+      expect(splitForEncoding(text, size).join("")).toBe(text);
+    }
+  });
+
   it("rejects a size that is not a positive integer", () => {
     expect(() => splitForEncoding("x", 0)).toThrow(/positive integer/);
     expect(() => splitForEncoding("x", -1)).toThrow(/positive integer/);

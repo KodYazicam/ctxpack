@@ -203,11 +203,17 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isExcluded("foo", fooOnly, true)).toBe(false);
     expect(isExcluded("foo/sub", fooOnly, true)).toBe(true);
     expect(isExcluded("foo/a.txt", fooOnly, false)).toBe(false);
-    // The globstar consumed the directory `sub`, so everything below it is
-    // covered, exactly like `git ls-files`.
-    expect(isExcluded("foo/sub/a.txt", fooOnly, false)).toBe(true);
+    // A directory-only rule matches directories, not files: `foo/sub` is
+    // pruned while walking, so the file below it is never judged.
+    expect(isExcluded("foo/sub/a.txt", fooOnly, false)).toBe(false);
     // The one-shot query keeps git check-ignore's prefix answer.
     expect(isIgnored("foo/sub/a.txt", fooOnly, false)).toBe(true);
+
+    // Once a negation un-ignores `foo/sub`, git traverses it and the
+    // directory-only globstar no longer applies to the files inside.
+    const unignored = rulesFrom("foo/**/\n!foo/sub/\n");
+    expect(isExcluded("foo/sub", unignored, true)).toBe(false);
+    expect(isExcluded("foo/sub/a.txt", unignored, false)).toBe(false);
 
     const anyDir = rulesFrom("**/\n");
     expect(isExcluded("a.txt", anyDir, false)).toBe(false);
@@ -239,8 +245,15 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isExcluded("a", rules, true)).toBe(false);
     expect(isExcluded("a/b.txt", rules, false)).toBe(false);
     expect(isExcluded("a/b", rules, true)).toBe(true);
-    expect(isExcluded("a/b/c.txt", rules, false)).toBe(true);
+    // a/b is pruned, so the file below it is never judged; a one-shot query
+    // still reports the prefix match.
+    expect(isExcluded("a/b/c.txt", rules, false)).toBe(false);
     expect(isIgnored("a/b.txt", rules, false)).toBe(false);
     expect(isIgnored("a/b/x.txt", rules, false)).toBe(true);
+
+    // If a negation un-ignores a/b, git traverses it and keeps the file.
+    const unignored = rulesFrom("a/**/\n!a/b/\n");
+    expect(isExcluded("a/b", unignored, true)).toBe(false);
+    expect(isExcluded("a/b/c.txt", unignored, false)).toBe(false);
   });
 });

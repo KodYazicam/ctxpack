@@ -412,8 +412,10 @@ On by default. Patterns:
 - Hugging Face tokens (`hf_…`)
 - Stripe live keys and `whsec_`
 - SendGrid keys (`SG.…`)
-- Slack tokens (`xox…`) and `hooks.slack.com` webhook URLs
-- Google API keys (`AIza…`)
+- Slack tokens (`xox…`, `xapp…`) and `hooks.slack.com` webhook URLs
+- Google API keys (`AIza…`) and OAuth client secrets (`GOCSPX-…`)
+- DigitalOcean, Supabase, Linear, Groq, Replicate, Databricks, and Doppler
+  tokens; Tailscale keys (`tskey-…`) and age secret keys (`AGE-SECRET-KEY-…`)
 - Telegram bot tokens (`123456:AA…`)
 - npm access tokens (`npm_…`)
 - Discord bot tokens (`M…` / `N…`)

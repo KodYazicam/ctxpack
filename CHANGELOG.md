@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--max-file-bytes`, `--no-default-ignores`) for directory sides, and the MCP
   `diff_context` tool exposes the same inputs. A JSON pack side already
   carries the filters it was written with.
+- Secret patterns for JWTs (`eyJ…`), Google OAuth client secrets
+  (`GOCSPX-…`), DigitalOcean (`dop_v1_…`, `doo_v1_…`), Supabase (`sbp_…`),
+  Linear (`lin_api_…`), Groq (`gsk_…`), Replicate (`r8_…`), Databricks
+  (`dapi…`), Doppler (`dp.pt.…`), Tailscale (`tskey-…`), and age
+  (`AGE-SECRET-KEY-…`) credentials, and Slack app-level tokens (`xapp-…`) now
+  join the existing `xox…` rule.
 
 ### Fixed
 

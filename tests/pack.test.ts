@@ -96,6 +96,7 @@ describe("secrets", () => {
     const slack = ["https://hooks.slack.com/services/T00000000", "B11111111", "XXXXXXXXXXXXXXXXXXXXXXXX"].join("/");
     expect(findSecrets(slack).some((h) => h.kind === "slack-webhook")).toBe(true);
     expect(redactSecrets(slack).text).toContain("[REDACTED]");
+    expect(findSecrets("xapp-1-A12345678-abcdef").some((h) => h.kind === "slack-token")).toBe(true);
   });
 
   it("finds gitlab, huggingface, and sendgrid tokens", () => {
@@ -119,6 +120,30 @@ describe("secrets", () => {
       expect(findSecrets(text).some((h) => h.kind === kind), kind).toBe(true);
       expect(redactSecrets(text).text, kind).toBe("[REDACTED]");
     }
+  });
+
+  it("finds newer provider tokens, JWTs, and age/tailscale keys", () => {
+    const samples: Array<[string, string]> = [
+      ["google-oauth-secret", `GOCSPX-${"a".repeat(28)}`],
+      ["digitalocean-token", `dop_v1_${"a".repeat(64)}`],
+      ["digitalocean-token", `doo_v1_${"a".repeat(64)}`],
+      ["supabase-token", `sbp_${"a".repeat(40)}`],
+      ["linear-token", `lin_api_${"a".repeat(40)}`],
+      ["groq-key", `gsk_${"a".repeat(52)}`],
+      ["replicate-token", `r8_${"a".repeat(37)}`],
+      ["databricks-token", `dapi${"0123456789abcdef".repeat(2)}`],
+      ["doppler-token", `dp.pt.${"a".repeat(43)}`],
+      ["age-secret-key", `AGE-SECRET-KEY-1${"Q".repeat(58)}`],
+      ["tailscale-key", `tskey-auth-${"a".repeat(30)}`],
+      ["jwt", `eyJ${"a".repeat(20)}.eyJ${"b".repeat(20)}.${"c".repeat(20)}`],
+    ];
+    for (const [kind, text] of samples) {
+      expect(findSecrets(text).some((h) => h.kind === kind), kind).toBe(true);
+      expect(redactSecrets(text).text, kind).toBe("[REDACTED]");
+    }
+    // A quoted JWT must not be counted twice (specific rule + generic assignment).
+    const quoted = `token: "eyJ${"a".repeat(20)}.eyJ${"b".repeat(20)}.${"c".repeat(20)}"`;
+    expect(redactSecrets(quoted).count).toBe(1);
   });
 
   it("never echoes a secret in a long-line snippet", () => {

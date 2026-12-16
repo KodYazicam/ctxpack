@@ -1280,6 +1280,21 @@ describe("split output CLI", () => {
     }
   });
 
+  it("removes the parts of a previous, larger run but not unrelated files", () => {
+    const root = fixture();
+    const out = join(root, "pack.md");
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "40"]));
+    const first = readdirSync(root).filter((name) => /^pack\.\d+\.md$/.test(name));
+    expect(first.length).toBeGreaterThan(1);
+    // Shares the series naming scheme, but it is the user's file.
+    writeFileSync(join(root, "pack.99.md"), "my own notes\n");
+
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "100000"]));
+    const second = readdirSync(root).filter((name) => /^pack\.\d+\.md$/.test(name));
+    expect(second.sort()).toEqual(["pack.1.md", "pack.99.md"]);
+    expect(readFileSync(join(root, "pack.99.md"), "utf8")).toBe("my own notes\n");
+  });
+
   it("plans the series with --dry-run and writes nothing", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-dry-"));

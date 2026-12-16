@@ -866,3 +866,17 @@ describe("broken pipe", () => {
     expect(() => stream.emit("error", new Error("boom"))).toThrow("boom");
   });
 });
+
+describe("pack secret accounting", () => {
+  it("reports secrets and redactions only for files in the output", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-secret-budget-"));
+    const secret = 'const k = "sk-abcdefghijklmnopqrstuvwxyz1234567890ab";\n';
+    writeFileSync(join(root, "a-small.ts"), secret);
+    writeFileSync(join(root, "big.ts"), secret + "export const x = 1;\n".repeat(2000));
+    const result = pack({ root, maxTokens: 150, tree: false });
+    expect(result.files.map((file) => file.path)).toContain("a-small.ts");
+    expect(result.dropped.map((file) => file.path)).toContain("big.ts");
+    expect(result.secrets.map((hit) => hit.path)).toEqual(["a-small.ts"]);
+    expect(result.redactedCount).toBe(1);
+  });
+});

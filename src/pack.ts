@@ -85,7 +85,7 @@ export function pack(options: PackOptions): PackResult {
   });
 
   const secrets: Array<SecretHit & { path: string }> = [];
-  let redactedCount = 0;
+  const redactedByPath = new Map<string, number>();
   const ranked = entries
     .map((entry) => {
       const found = findSecrets(entry.content);
@@ -94,7 +94,7 @@ export function pack(options: PackOptions): PackResult {
       if (redact) {
         const redacted = redactSecrets(content);
         content = redacted.text;
-        redactedCount += redacted.count;
+        redactedByPath.set(entry.path, redacted.count);
       }
       if (entry.truncated) content += "\n\n/* [truncated by ctxpack] */\n";
       return {
@@ -153,13 +153,16 @@ export function pack(options: PackOptions): PackResult {
     packed = renderPack(kept, treeEnabled, format, options.root);
   }
 
+  // The result describes the pack, not every walked file: a secret (or a
+  // redaction) in a file the budget dropped never reached the output.
+  const keptPaths = new Set(kept.map((file) => file.path));
   return {
     files: kept,
     dropped,
     tree: packed.tree,
     tokens: packed.tokens,
-    secrets,
-    redactedCount,
+    secrets: secrets.filter((hit) => keptPaths.has(hit.path)),
+    redactedCount: kept.reduce((sum, file) => sum + (redactedByPath.get(file.path) ?? 0), 0),
     output: packed.output,
   };
 }

@@ -55,6 +55,23 @@ describe("config file", () => {
     expect(schema.$schema).toContain("2020-12");
     expect(schema.additionalProperties).toBe(false);
     expect(Object.keys(schema.properties).sort()).toEqual([...CONFIG_KEYS].sort());
+
+    // The editor view must not be looser than loadConfig(): both of these
+    // are rejected by the CLI.
+    const header = schema.properties.header as { pattern?: string };
+    expect(header.pattern).toBeDefined();
+    expect(new RegExp(header.pattern as string).test("   ")).toBe(false);
+    expect(new RegExp(header.pattern as string).test("note")).toBe(true);
+    expect((schema.properties.$schema as { minLength?: number }).minLength).toBe(1);
+  });
+
+  it("exports the shipped schema and package metadata", () => {
+    const pkg = JSON.parse(
+      readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"),
+    ) as { exports: Record<string, unknown>; files: string[] };
+    expect(pkg.exports["./ctxpack.schema.json"]).toBe("./ctxpack.schema.json");
+    expect(pkg.exports["./package.json"]).toBe("./package.json");
+    expect(pkg.files).toContain("ctxpack.schema.json");
   });
 
   it("parses every supported option", () => {

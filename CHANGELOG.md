@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The shipped config schema is reachable as
+  `@kodyazicam/ctxpack/ctxpack.schema.json` (and the package metadata as
+  `@kodyazicam/ctxpack/package.json`), and its `$schema` / `header`
+  constraints match what `loadConfig()` accepts.
 - Stripe publishable keys (`pk_live_`) are no longer redacted: Stripe expects
   them in client-side code and they grant no account access. Secret
   (`sk_live_`) and restricted (`rk_live_`) keys still are.

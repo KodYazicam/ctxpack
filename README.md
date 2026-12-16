@@ -200,7 +200,7 @@ The repository ships a composite action, so a workflow can build a context artif
     path: ctxpack.md
 ```
 
-To review only what a pull request touches, scope the pack to the diff. The checkout must contain the base ref (`fetch-depth: 0`):
+To review only what a pull request touches, scope the pack to the diff. On a `pull_request` event, `github.base_ref` is the target branch, and the checkout must contain it (`fetch-depth: 0`):
 
 ```yaml
 - uses: actions/checkout@v7

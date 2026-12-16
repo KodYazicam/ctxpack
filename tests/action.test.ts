@@ -144,10 +144,12 @@ describe("composite action", () => {
 
     const diff = runAction({ INPUT_SINCE: "origin/main", INPUT_STAGED: "TRUE" });
     expect(diff.status).toBe(0);
-    expect(diff.args).toContain("--since");
-    expect(diff.args).toContain("origin/main");
-    expect(diff.args).toContain("--staged");
-    expect(diff.args).not.toContain("--changed");
+    const diffArgs = diff.args ?? [];
+    const sinceAt = diffArgs.indexOf("--since");
+    expect(sinceAt).toBeGreaterThanOrEqual(0);
+    expect(diffArgs[sinceAt + 1]).toBe("origin/main");
+    expect(diffArgs).toContain("--staged");
+    expect(diffArgs).not.toContain("--changed");
 
     const changed = runAction({ INPUT_CHANGED: "true" });
     expect(changed.status).toBe(0);

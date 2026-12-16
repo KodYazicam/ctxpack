@@ -69,6 +69,9 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_MAX_FILE_BYTES: "",
     INPUT_SPLIT_TOKENS: "",
     INPUT_HEADER: "",
+    INPUT_SINCE: "",
+    INPUT_CHANGED: "false",
+    INPUT_STAGED: "false",
     INPUT_REDACT: "true",
     INPUT_TREE: "true",
     INPUT_FAIL_ON_SECRETS: "false",
@@ -131,6 +134,46 @@ describe("composite action", () => {
     expect(withHeader.status).toBe(0);
     expect(withHeader.args).toContain("--header");
     expect(withHeader.args).toContain("Review this diff for bugs.");
+  });
+
+  it("passes the git-aware filters only when set", () => {
+    const plain = runAction();
+    expect(plain.args).not.toContain("--since");
+    expect(plain.args).not.toContain("--changed");
+    expect(plain.args).not.toContain("--staged");
+
+    const diff = runAction({ INPUT_SINCE: "origin/main", INPUT_STAGED: "TRUE" });
+    expect(diff.status).toBe(0);
+    const diffArgs = diff.args ?? [];
+    const sinceAt = diffArgs.indexOf("--since");
+    expect(sinceAt).toBeGreaterThanOrEqual(0);
+    expect(diffArgs[sinceAt + 1]).toBe("origin/main");
+    expect(diffArgs).toContain("--staged");
+    expect(diffArgs).not.toContain("--changed");
+
+    const changed = runAction({ INPUT_CHANGED: "true" });
+    expect(changed.status).toBe(0);
+    expect(changed.args).toContain("--changed");
+    expect(changed.args).not.toContain("--staged");
+  });
+
+  it("treats an empty git filter boolean as false", () => {
+    const run = runAction({ INPUT_CHANGED: "", INPUT_STAGED: "" });
+    expect(run.status).toBe(0);
+    expect(run.args).not.toContain("--changed");
+    expect(run.args).not.toContain("--staged");
+  });
+
+  it("fails the step on an invalid git filter boolean", () => {
+    for (const [key, value] of [
+      ["INPUT_CHANGED", "yes"],
+      ["INPUT_STAGED", "1"],
+    ] as const) {
+      const run = runAction({ [key]: value });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain("must be true or false");
+      expect(run.args).toBeNull();
+    }
   });
 
   it("passes --fail-on-secrets when asked", () => {

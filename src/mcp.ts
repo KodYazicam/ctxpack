@@ -9,6 +9,7 @@ import {
   packContext,
   packContextStats,
   scanSecrets,
+  statsContext,
 } from "./mcp-tools.js";
 
 const READ_ONLY = {
@@ -245,6 +246,69 @@ export function createMcpServer(): McpServer {
         return {
           content: [{ type: "text", text: output.report }],
           structuredContent: { ...output.diff },
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "stats_context",
+    {
+      title: "Repository stats",
+      description:
+        "Summarize what a pack of a local repository would contain without rendering it: file count, bytes, estimated tokens, secret-like hits, a per-extension breakdown, and the largest files. " +
+        "Accepts the same include/ignore/maxFileBytes options as pack_context. Use it to size a context before packing. Runs locally; no network access.",
+      inputSchema: z.object({
+        root: rootSchema,
+        top: z
+          .number()
+          .int()
+          .min(0)
+          .max(1000)
+          .optional()
+          .describe("Entries in the largest-file list. Default: 10."),
+        include: z
+          .array(z.string())
+          .optional()
+          .describe("Only scan paths matching these globs (repeatable semantics)."),
+        ignore: z
+          .array(z.string())
+          .optional()
+          .describe("Extra gitignore-style globs to exclude."),
+        maxFileBytes: maxFileBytesSchema,
+      }),
+      outputSchema: z.object({
+        root: z.string(),
+        files: z.number().int(),
+        bytes: z.number().int(),
+        tokens: z.number().int(),
+        secrets: z.number().int(),
+        byExtension: z.array(
+          z.object({
+            extension: z.string(),
+            files: z.number().int(),
+            bytes: z.number().int(),
+            tokens: z.number().int(),
+          }),
+        ),
+        largest: z.array(
+          z.object({
+            path: z.string(),
+            bytes: z.number().int(),
+            tokens: z.number().int(),
+          }),
+        ),
+      }),
+      annotations: READ_ONLY,
+    },
+    async (input) => {
+      try {
+        const stats = statsContext(input);
+        return {
+          content: [{ type: "text", text: JSON.stringify(stats, null, 2) }],
+          structuredContent: stats,
         };
       } catch (error) {
         return errorResult(error);

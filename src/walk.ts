@@ -7,7 +7,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { join, extname, resolve, sep } from "node:path";
+import { join, extname, resolve, sep, basename, dirname } from "node:path";
 import { compareCodeUnits } from "./order.js";
 import {
   compileIgnorePatterns,
@@ -90,6 +90,8 @@ interface WalkContext {
   includeRules: IgnoreRule[] | undefined;
   extraRules: IgnoreRule[];
   skipPaths: Set<string>;
+  /** skipPaths resolved to the real location the walker reports. */
+  skipRealPaths: Set<string>;
   onlyPaths: Set<string> | undefined;
   files: FileEntry[];
   seen: Set<string>;
@@ -139,6 +141,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     includeRules,
     extraRules,
     skipPaths: new Set((options.skipPaths ?? []).map((path) => resolve(path))),
+    skipRealPaths: new Set((options.skipPaths ?? []).map(canonicalPath)),
     onlyPaths: options.onlyPaths
       ? new Set(
           options.onlyPaths.map((path) =>
@@ -168,6 +171,27 @@ function isWithin(root: string, target: string): boolean {
   if (target === root) return true;
   const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
   return target.startsWith(prefix);
+}
+
+/**
+ * The path the walker would report for `path`. A directory reachable both
+ * directly and through a symlink is packed once, under its real path, so a
+ * skip path must be compared in the same space or `-o link/out.md` would pack
+ * the previous output (the walker sees `sub/out.md`). A path that does not
+ * exist yet is resolved through its parent, and an existing file or symlink
+ * resolves completely.
+ */
+function canonicalPath(path: string): string {
+  const abs = resolve(path);
+  try {
+    return realpathSync(abs);
+  } catch {
+    try {
+      return join(realpathSync(dirname(abs)), basename(abs));
+    } catch {
+      return abs;
+    }
+  }
 }
 
 function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: string): void {
@@ -209,9 +233,16 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
     // so a `.gitignore` negation (`!**`) must not pack it either.
     if (entry.name === ".git") continue;
     const abs = join(dir, entry.name);
+    const absReal = join(dirReal, entry.name);
     // The CLI points this at its own --out / --summary file: a previous run's
-    // output must not become part of the next pack.
-    if (context.skipPaths.size > 0 && context.skipPaths.has(resolve(abs))) continue;
+    // output must not become part of the next pack. Compare both the literal
+    // path and the real one the walker reports (see canonicalPath).
+    if (
+      context.skipPaths.size > 0 &&
+      (context.skipPaths.has(resolve(abs)) || context.skipRealPaths.has(absReal))
+    ) {
+      continue;
+    }
     const rel = toRelative(context.root, abs);
     const symlink = entry.isSymbolicLink();
     let isDir = entry.isDirectory();
@@ -246,6 +277,8 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
         continue;
       }
       if (!isWithin(context.rootReal, target)) continue;
+      // Another name for the file we are about to write is still that file.
+      if (context.skipRealPaths.has(target)) continue;
     }
     if (context.onlyPaths && !context.onlyPaths.has(rel)) continue;
     if (context.includeRules && !isIncluded(rel, context.includeRules)) continue;

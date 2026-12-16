@@ -13,7 +13,7 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 
 - [ ] `kodyaz` umbrella CLI
 - [x] Official GitHub Action
-- [ ] Benchmark against `repomix`, `gitingest`, and `code2prompt`
+- [ ] Benchmark against `repomix`, `gitingest`, and `code2prompt` ([harness and snapshot](bench/README.md); code2prompt has no Linux arm64 build)
 - [x] Reproducible demo repository
 
 ## Later

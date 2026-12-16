@@ -1191,6 +1191,27 @@ describe("splitPack", () => {
     }
   });
 
+  it("renders a bounded amount per part when the files are large", () => {
+    // Every file overflows the budget, so every part holds exactly one. The
+    // old search probed half of the remainder for every part (quadratic); the
+    // exponential probe renders a single file before giving up.
+    const content = "const value = 1;\n".repeat(1250);
+    const files: PackedFile[] = Array.from({ length: 40 }, (_, index) => ({
+      path: `src/file${String(index).padStart(2, "0")}.ts`,
+      tokens: estimateTokens(content),
+      size: content.length,
+      truncated: false,
+      content,
+      kept: true,
+    }));
+    const started = performance.now();
+    const parts = splitPack(files, { root: ".", maxTokens: 100, tree: false });
+    const elapsed = performance.now() - started;
+    expect(parts).toHaveLength(files.length);
+    expect(parts.every((part) => part.files.length === 1)).toBe(true);
+    expect(elapsed).toBeLessThan(5000);
+  }, 120_000);
+
   it("rejects a bad budget or format", () => {
     for (const maxTokens of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => splitPack([], { root: ".", maxTokens })).toThrow(/positive number/);

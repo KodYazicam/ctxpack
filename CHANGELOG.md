@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Splitting a pack probes the part size exponentially instead of
+  binary-searching the whole remainder for every part. A small
+  `--split-tokens` over many large files went from quadratic (100 files took
+  101 s) to proportional to the files that fit.
+
 ### Security
 
 - Secret scanning and redaction stay linear on long single-line files: the

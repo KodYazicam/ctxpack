@@ -567,6 +567,12 @@ export function run(argv: string[]): number {
     console.error("--max-file-bytes must be a positive integer");
     return 1;
   }
+  // The summary is written after the pack, so the same path would silently
+  // replace the context file with the stats JSON.
+  if (out !== undefined && summaryFile !== undefined && resolve(out) === resolve(summaryFile)) {
+    console.error("--out and --summary must point at different files");
+    return 1;
+  }
   if (args.changed && args.since !== undefined) {
     console.error("--changed and --since are mutually exclusive");
     return 1;

@@ -78,6 +78,15 @@ describe("readSnapshot", () => {
     expect(snapshot.files.every((file) => file.content.length > 0)).toBe(true);
   });
 
+  it("reads every file by default and honours an explicit budget", () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => [`f${i}.ts`, `export const v${i} = ${i};\n`.repeat(20)]),
+    );
+    const root = project(files);
+    expect(readSnapshot(root).files).toHaveLength(5);
+    expect(readSnapshot(root, { maxTokens: 60 }).files.length).toBeLessThan(5);
+  });
+
   it("rejects missing paths, malformed JSON, and non-pack JSON", () => {
     const root = project({ "a.ts": "a\n" });
     expect(() => readSnapshot(join(root, "missing"))).toThrow(/cannot read/);

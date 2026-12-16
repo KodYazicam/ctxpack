@@ -124,7 +124,7 @@ ctxpack diff — compare two context snapshots
 Usage:
   ctxpack diff <before> <after> [--json]
 
-Each side is either a directory (packed in memory with the default options)
+Each side is either a directory (packed in memory without a token budget)
 or a JSON pack written by \`ctxpack --format json\`.
 
 Output:

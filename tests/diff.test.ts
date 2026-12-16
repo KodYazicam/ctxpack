@@ -137,8 +137,12 @@ describe("readSnapshot", () => {
       { files: [null] },
       { files: [{ path: "a", content: "x", tokens: -1 }] },
       { files: [{ path: "a", content: "x", tokens: "many" }] },
+      // The MCP diff_context output schema declares integers; a fraction
+      // would pass the old check and fail protocol output validation.
+      { files: [{ path: "a", content: "x", tokens: 1.5 }] },
       { files: [{ path: "a", content: "x", size: -5 }] },
       { files: [{ path: "a", content: "x", size: "big" }] },
+      { files: [{ path: "a", content: "x", size: 1.5 }] },
     ]) {
       writeFileSync(file, JSON.stringify(bad));
       expect(() => readSnapshot(file)).toThrow(/files\[0\]/);

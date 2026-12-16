@@ -5,7 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.6.0] - 2026-12-16
+
+Secret handling is hardened on every surface. Secret-bearing files can no
+longer be packed by any option, redaction now covers the credential shapes
+found in real `.env` files, URLs, and headers, and the CLI gains an explicit,
+warning escape hatch for the rare case that needs one.
+
+Related: [#157 - fix(secrets): harden secret-file denylist and redaction](https://github.com/KodYazicam/ctxpack/pull/157).
 
 ### Added
 
@@ -39,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.htpasswd`, `.git-credentials`, and `credentials.json` on every surface.
   A file symlink is judged by its resolved target name too, so a harmless
   link name cannot smuggle a secret file into a pack.
+
+### Pull requests
+
+- [#157 - fix(secrets): harden secret-file denylist and redaction](https://github.com/KodYazicam/ctxpack/pull/157)
+
+**Full changelog:** [v1.5.0...v1.6.0](https://github.com/KodYazicam/ctxpack/compare/v1.5.0...v1.6.0)
 
 ## [1.5.0] - 2026-12-16
 

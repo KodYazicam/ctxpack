@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { walkFiles } from "../src/walk.js";
+import { compareCodeUnits } from "../src/order.js";
 
 function temp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -62,6 +63,7 @@ describe("walkFiles ordering", () => {
       "z.ts",
       "ä.ts",
     ]);
+    expect(compareCodeUnits("a", "a")).toBe(0);
   });
 });
 
@@ -117,11 +119,30 @@ describe("walkFiles edge cases", () => {
     expect(walkFiles({ root }).map((file) => file.path)).toEqual(["dir/a.txt"]);
   });
 
+  it("skips dangling file and directory symlinks", () => {
+    const root = temp("ctxpack-dangling-");
+    writeFileSync(join(root, "a.txt"), "a\n");
+    symlinkSync(join(root, "missing.txt"), join(root, "file-link"));
+    symlinkSync(join(root, "missing-dir"), join(root, "dir-link"));
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["a.txt"]);
+  });
+
   it("truncates at a four-byte UTF-8 boundary", () => {
     const root = temp("ctxpack-emoji-");
     writeFileSync(join(root, "emoji.txt"), "a😀b");
     expect(walkFiles({ root, maxFileBytes: 4 })[0].content).toBe("a");
     expect(walkFiles({ root, maxFileBytes: 5 })[0].content).toBe("a😀");
+  });
+
+  it("does not split an incomplete sequence at the cap", () => {
+    const root = temp("ctxpack-bad-utf8-");
+    // 0xff is not a UTF-8 lead byte; the fallback length keeps it whole.
+    writeFileSync(join(root, "bad.txt"), Buffer.from([0x61, 0xff, 0x62]));
+    // A three-byte lead with only one continuation byte is cut entirely.
+    writeFileSync(join(root, "split.txt"), Buffer.from([0xe2, 0x82, 0x62]));
+    const files = walkFiles({ root, maxFileBytes: 2 });
+    expect(files.find((file) => file.path === "bad.txt")?.content).toBe("a\uFFFD");
+    expect(files.find((file) => file.path === "split.txt")?.content).toBe("");
   });
 });
 

@@ -22,6 +22,8 @@ export interface PackContextInput {
   since?: string;
   /** Compare the index instead of the working tree. */
   staged?: boolean;
+  /** Text prepended to the pack (an instruction or note for the model). */
+  header?: string;
 }
 
 export interface PackContextOutput {
@@ -88,6 +90,7 @@ export function packContext(input: PackContextInput = {}): PackContextOutput {
     onlyPaths,
     maxFileBytes: input.maxFileBytes,
     defaultIgnores: input.defaultIgnores,
+    header: input.header,
   });
   return { root, format, result };
 }

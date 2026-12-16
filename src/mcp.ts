@@ -93,6 +93,10 @@ export function createMcpServer(): McpServer {
           .boolean()
           .optional()
           .describe("Only pack staged files; combine with since to compare the index to a ref."),
+        header: z
+          .string()
+          .optional()
+          .describe("Text prepended to the pack, such as an instruction for the model."),
       }),
       outputSchema: z.object({
         root: z.string(),
@@ -168,6 +172,10 @@ export function createMcpServer(): McpServer {
           .optional()
           .describe("Extra gitignore-style globs to exclude."),
         maxFileBytes: maxFileBytesSchema,
+        defaultIgnores: z
+          .boolean()
+          .optional()
+          .describe("Apply the built-in noise ignores. Default: true."),
         since: z
           .string()
           .optional()

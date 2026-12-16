@@ -100,6 +100,12 @@ describe("mcp tools", () => {
     expect(output.result.output).toContain("[REDACTED]");
   });
 
+  it("prepends a header to a pack", () => {
+    const root = fixture();
+    const output = packContext({ root, header: "TASK: review this repository" });
+    expect(output.result.output.startsWith("TASK: review this repository")).toBe(true);
+  });
+
   it("scans a repository and returns only redacted snippets", () => {
     const root = fixture();
     const result = scanSecrets({ root });
@@ -180,7 +186,7 @@ describe("mcp tools", () => {
   it("applies or disables the built-in ignores", () => {
     const root = fixture();
     mkdirSync(join(root, "dist"));
-    writeFileSync(join(root, "dist", "generated.ts"), "export const generated = 1;\n");
+    writeFileSync(join(root, "dist", "generated.ts"), 'export const key = "AKIAIOSFODNN7EXAMPLE";\n');
 
     expect(packContext({ root, include: ["dist/**"] }).result.files).toEqual([]);
     expect(
@@ -191,6 +197,11 @@ describe("mcp tools", () => {
 
     expect(statsContext({ root, include: ["dist/**"] }).files).toBe(0);
     expect(statsContext({ root, include: ["dist/**"], defaultIgnores: false }).files).toBe(1);
+
+    // scan_secrets is walker-based too: the same include reaches dist/ only
+    // when the built-in ignores are disabled.
+    expect(scanSecrets({ root, include: ["dist/**"] }).count).toBe(0);
+    expect(scanSecrets({ root, include: ["dist/**"], defaultIgnores: false }).count).toBeGreaterThan(0);
   });
 
   it("diffs two snapshots", () => {
@@ -261,12 +272,13 @@ describe("mcp protocol", () => {
       const root = fixture();
       const packed = await client.request("tools/call", {
         name: "pack_context",
-        arguments: { root, maxTokens: 2_000, defaultIgnores: true },
+        arguments: { root, maxTokens: 2_000, defaultIgnores: true, header: "TASK: wire header" },
       });
       const result = packed.result as ToolCallResult;
       expect(result.structuredContent?.files).toBeGreaterThanOrEqual(2);
       expect(result.structuredContent?.tokens).toBeGreaterThan(0);
       expect(result.structuredContent?.root).toBe(root);
+      expect(result.content[0]?.text).toContain("TASK: wire header");
       expect(result.content[0]?.text).toContain("# Context pack");
       expect(result.content[0]?.text).not.toContain("AKIAIOSFODNN7EXAMPLE");
     } finally {

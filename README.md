@@ -146,7 +146,7 @@ Paste `prompt.md` into the model. The file starts with a repository tree of **ke
 ctxpack mcp
 ```
 
-The server exposes three local-only tools:
+The server exposes five local-only tools:
 
 | Tool | What it does |
 | --- | --- |
@@ -154,6 +154,7 @@ The server exposes three local-only tools:
 | `estimate_tokens` | Estimates the token cost of a text string. |
 | `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. |
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. |
+| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, and `maxFileBytes`. |
 
 Example client configuration:
 

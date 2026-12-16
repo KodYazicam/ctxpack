@@ -95,6 +95,9 @@ export function packContextStats(output: PackContextOutput): PackContextStats {
 }
 
 export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
+  if (input.text !== undefined && input.root !== undefined) {
+    throw new Error("scan_secrets accepts either text or root, not both");
+  }
   const limit = Math.max(1, Math.min(input.limit ?? DEFAULT_MAX_SECRETS, 5_000));
   if (input.text !== undefined) {
     const hits = findSecrets(input.text).map((hit) => ({ ...hit, path: "<text>" }));

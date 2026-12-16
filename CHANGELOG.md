@@ -66,6 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A malformed bracket expression in an ignore file now matches nothing,
+  exactly like git's wildmatch, instead of being retried as a literal `[`:
+  `[a`, `[!]`, and an unknown POSIX class such as `[[:nope:]]` no longer hide
+  a path that happens to start with those characters.
+- Ignore files are split into lines like git: exactly one trailing CR is
+  stripped per line, so a CRLF `.gitignore` (and a final line that ends in CR
+  without a newline) behaves like an LF one. `--ignore-file` uses the same
+  rules.
 - `ctxpack diff` (and the MCP `diff_context` tool) detects a change past the
   per-file truncation limit. A truncated directory entry now carries a
   SHA-256 of the whole file, and the comparison also looks at the recorded

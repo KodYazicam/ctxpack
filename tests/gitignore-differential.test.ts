@@ -96,6 +96,16 @@ const CASES: Case[] = [
     patterns: ["***/gen/**", "!***/gen/keep/**"],
     files: ["a/gen/x.ts", "a/gen/keep/y.ts", "gen/z.ts", "keep.txt"],
   },
+  {
+    name: "a malformed bracket expression matches nothing",
+    patterns: ["[a", "[[:nope:]x]", "x[!]"],
+    files: ["a", "[a/b].txt", "x", "xy", "n", "[[:nope:]x]"],
+  },
+  {
+    name: "a CRLF ignore file and a final line that ends in CR",
+    patterns: ["a.txt\r", "b.txt\r\nc.txt\r "],
+    files: ["a.txt", "b.txt", "b.txt\r", "c.txt", "c.txt\r", "keep.txt"],
+  },
 ];
 
 function gitIgnoredAwareFiles(root: string): string[] {

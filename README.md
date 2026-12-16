@@ -343,7 +343,7 @@ ctxpack diff old-pack.json new-pack.json --json
 ctxpack diff -- ./before ./-after
 ```
 
-Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The same comparison is available to agents as the `diff_context` MCP tool. A file counts as changed when its packed content differs; token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
+Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The same comparison is available to agents as the `diff_context` MCP tool. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
 
 ## Repository stats
 

@@ -69,6 +69,11 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "description": "Write numbered parts of at most this many tokens (requires out)."
+    },
+    "header": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Text prepended to the pack, such as an instruction for the model."
     }
   }
 }

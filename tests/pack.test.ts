@@ -346,6 +346,38 @@ describe("pack", () => {
     expect(JSON.parse(json.output).generator).toBe("ctxpack");
   });
 
+  it("prepends a custom header in every format and budgets it", () => {
+    const root = fixture();
+    const header = "Review this change for <security> bugs & edge cases.";
+    const markdown = pack({ root, header, tree: false });
+    expect(markdown.output.startsWith(header)).toBe(true);
+    expect(markdown.output.indexOf(header)).toBeLessThan(markdown.output.indexOf("# Context pack"));
+
+    const xml = pack({ root, header, format: "xml", tree: false });
+    expect(xml.output).toContain(
+      "<header>Review this change for &lt;security&gt; bugs &amp; edge cases.</header>",
+    );
+
+    const json = pack({ root, header, format: "json", tree: false });
+    expect(JSON.parse(json.output).header).toBe(header);
+    // No header means no new JSON field, so existing consumers keep their shape.
+    expect(JSON.parse(pack({ root, format: "json", tree: false }).output).header).toBeUndefined();
+
+    // The header is part of the rendered output, so it eats the budget first.
+    const bigHeader = "TASK ".repeat(50);
+    const squeezed = pack({ root, header: bigHeader, maxTokens: 40, tree: false });
+    expect(squeezed.files).toEqual([]);
+    expect(squeezed.output).toContain(bigHeader.trim());
+
+    // Every split part carries it too.
+    const full = pack({ root, header, tree: false, maxTokens: 20_000 });
+    const parts = splitPack(full.files, { root, maxTokens: 60, header });
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) expect(part.output.startsWith(header)).toBe(true);
+
+    expect(() => pack({ root, header: 42 as never })).toThrow(/header/);
+  });
+
   it("keeps the rendered output within the budget, tree included", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-budget-"));
     mkdirSync(join(dir, "src"));
@@ -483,6 +515,37 @@ describe("cli", () => {
     const missing = capture([root, "--ignore-file", join(root, "missing.ignore")]);
     expect(missing.code).toBe(1);
     expect(missing.errors).toContain("cannot read ignore file");
+  });
+
+  it("passes --header to the pack and to every split part", () => {
+    const root = fixture();
+    const chunks: string[] = [];
+    const origWrite = process.stdout.write;
+    process.stdout.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(run([root, "--header", "TASK: review this", "--no-tree"])).toBe(0);
+    } finally {
+      process.stdout.write = origWrite;
+    }
+    expect(chunks.join("").startsWith("TASK: review this")).toBe(true);
+
+    const out = join(root, "series.md");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    try {
+      expect(run([root, "--header", "TASK: review", "--split-tokens", "40", "-o", out])).toBe(0);
+    } finally {
+      console.error = origErr;
+    }
+    expect(errors.join("\n")).toContain("split  parts=");
+    const firstPart = readFileSync(join(root, "series.1.md"), "utf8");
+    expect(firstPart.startsWith("TASK: review")).toBe(true);
   });
 
   it("lists dropped files with --verbose under a tight budget", () => {

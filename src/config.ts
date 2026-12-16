@@ -19,6 +19,8 @@ export interface CtxpackConfig {
   splitTokens?: number;
   /** Extra ignore files, resolved relative to the config file. */
   ignoreFiles?: string[];
+  /** Text prepended to the pack (an instruction or note for the model). */
+  header?: string;
 }
 
 export const CONFIG_FILE = "ctxpack.config.json";
@@ -39,6 +41,7 @@ export const CONFIG_KEYS = [
   "ignoreFiles",
   "maxFileBytes",
   "splitTokens",
+  "header",
 ] as const;
 
 const KEYS = new Set<string>(CONFIG_KEYS);
@@ -113,6 +116,12 @@ export function loadConfig(path: string): CtxpackConfig {
           throw new Error(`${path}: ${key} must be a non-empty string`);
         }
         config[key] = value;
+        break;
+      case "header":
+        if (typeof value !== "string" || value.trim() === "") {
+          throw new Error(`${path}: header must be a non-empty string`);
+        }
+        config.header = value;
         break;
       case "tree":
       case "redact":

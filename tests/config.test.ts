@@ -76,6 +76,7 @@ describe("config file", () => {
         ignoreFiles: [".ctxignore"],
         maxFileBytes: 500,
         splitTokens: 250,
+        header: "Review this diff for bugs.",
       }),
     );
     expect(loadConfig(path)).toEqual({
@@ -92,6 +93,7 @@ describe("config file", () => {
       ignoreFiles: [".ctxignore"],
       maxFileBytes: 500,
       splitTokens: 250,
+      header: "Review this diff for bugs.",
     });
   });
 
@@ -120,6 +122,8 @@ describe("config file", () => {
       [JSON.stringify({ splitTokens: 0 }), /splitTokens must be a positive number/],
       [JSON.stringify({ ignoreFiles: "ctx.ignore" }), /ignoreFiles must be an array/],
       [JSON.stringify({ ignoreFiles: [""] }), /ignoreFiles must be an array/],
+      [JSON.stringify({ header: 1 }), /header must be a non-empty string/],
+      [JSON.stringify({ header: "   " }), /header must be a non-empty string/],
       [JSON.stringify({ $schema: 1 }), /\$schema must be a non-empty string/],
       [JSON.stringify({ $schema: "" }), /\$schema must be a non-empty string/],
     ];
@@ -132,7 +136,13 @@ describe("config file", () => {
   });
 
   it("applies a project config, including paths relative to it", () => {
-    const root = fixture({ include: ["src/**"], format: "json", out: "ctx.json", tree: false });
+    const root = fixture({
+      include: ["src/**"],
+      format: "json",
+      out: "ctx.json",
+      tree: false,
+      header: "TASK: explain the code",
+    });
     const { code } = runCaptured([root]);
     expect(code).toBe(0);
     // The cwd is not the fixture, so this also proves `out` resolves next to
@@ -140,6 +150,7 @@ describe("config file", () => {
     const parsed = JSON.parse(readFileSync(join(root, "ctx.json"), "utf8"));
     expect(parsed.files.map((file: { path: string }) => file.path)).toEqual(["src/index.ts"]);
     expect(parsed.tree).toBe("");
+    expect(parsed.header).toBe("TASK: explain the code");
   });
 
   it("lets CLI flags override config scalars", () => {

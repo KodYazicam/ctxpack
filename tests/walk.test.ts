@@ -154,6 +154,14 @@ describe("walkFiles edge cases", () => {
     expect(walkFiles({ root, maxFileBytes: 5 })[0].content).toBe("a😀");
   });
 
+  it("drops a truncated buffer that starts with continuation bytes", () => {
+    const root = temp("ctxpack-continuation-");
+    writeFileSync(join(root, "cont.txt"), Buffer.from([0x80, 0x80, 0x80, 0x41]));
+    const [file] = walkFiles({ root, maxFileBytes: 3 });
+    expect(file.truncated).toBe(true);
+    expect(file.content).toBe("");
+  });
+
   it("does not split an incomplete sequence at the cap", () => {
     const root = temp("ctxpack-bad-utf8-");
     // 0xff is not a UTF-8 lead byte; the fallback length keeps it whole.

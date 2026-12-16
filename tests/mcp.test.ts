@@ -1,7 +1,11 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const { serveStdioMock } = vi.hoisted(() => ({ serveStdioMock: vi.fn() }));
+vi.mock("@modelcontextprotocol/server/stdio", () => ({ serveStdio: serveStdioMock }));
+
 import {
   InMemoryTransport,
   LATEST_PROTOCOL_VERSION,
@@ -16,7 +20,7 @@ import {
   scanSecrets,
   statsContext,
 } from "../src/mcp-tools.js";
-import { createMcpServer } from "../src/mcp.js";
+import { createMcpServer, runMcpServer } from "../src/mcp.js";
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ctxpack-mcp-"));
@@ -130,6 +134,7 @@ describe("mcp tools", () => {
     try {
       process.chdir(root);
       expect(packContext().root).toBe(root);
+      expect(statsContext().root).toBe(root);
     } finally {
       process.chdir(cwd);
     }
@@ -309,8 +314,39 @@ describe("mcp protocol", () => {
       const bothResult = both.result as ToolCallResult;
       expect(bothResult.isError).toBe(true);
       expect(bothResult.content[0]?.text).toContain("not both");
+
+      const badStats = await client.request("tools/call", {
+        name: "stats_context",
+        arguments: { root: "/does/not/exist" },
+      });
+      const badStatsResult = badStats.result as ToolCallResult;
+      expect(badStatsResult.isError).toBe(true);
+      expect(badStatsResult.content[0]?.text).toContain("root does not exist");
     } finally {
       await client.close();
     }
+  });
+});
+
+describe("mcp stdio entry", () => {
+  it("starts the stdio server with the server factory and logs transport errors", () => {
+    const errors: string[] = [];
+    const original = console.error;
+    console.error = (message?: unknown) => {
+      errors.push(String(message ?? ""));
+    };
+    try {
+      runMcpServer();
+      expect(serveStdioMock).toHaveBeenCalledTimes(1);
+      const [factory, options] = serveStdioMock.mock.calls[0] as [
+        unknown,
+        { onerror: (error: Error) => void },
+      ];
+      expect(factory).toBe(createMcpServer);
+      options.onerror(new Error("boom"));
+    } finally {
+      console.error = original;
+    }
+    expect(errors.join("\n")).toContain("ctxpack mcp: boom");
   });
 });

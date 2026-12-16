@@ -397,6 +397,23 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("keep");
   });
 
+  it("lists dropped files with --verbose under a tight budget", () => {
+    const root = fixture();
+    const origErr = console.error;
+    const errors: string[] = [];
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "--dry-run", "--verbose", "--max-tokens", "40"]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+    expect(errors.join("\n")).toContain("drop");
+  });
+
   it("writes a JSON summary file with counts and kept paths", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-summary-"));

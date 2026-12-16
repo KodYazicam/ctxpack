@@ -163,6 +163,10 @@ export interface StatsContextInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
+  /** Only scan files changed since this git ref. */
+  since?: string;
+  /** Compare the index instead of the working tree. */
+  staged?: boolean;
 }
 
 /**
@@ -171,11 +175,17 @@ export interface StatsContextInput {
  * files. Mirrors the CLI `ctxpack stats` and shares its walker options.
  */
 export function statsContext(input: StatsContextInput = {}): RepoStats {
+  const root = resolve(input.root ?? process.cwd());
+  const onlyPaths =
+    input.since !== undefined || input.staged
+      ? changedFiles({ root, ref: input.since, staged: input.staged })
+      : undefined;
   return collectStats({
-    root: resolve(input.root ?? process.cwd()),
+    root,
     top: input.top,
     include: input.include?.filter(Boolean),
     ignore: input.ignore?.filter(Boolean),
     maxFileBytes: input.maxFileBytes,
+    onlyPaths,
   });
 }

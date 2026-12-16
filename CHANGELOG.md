@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bytes, estimated tokens, secret-like hits, per-extension breakdown, largest
   files) without rendering it. It accepts the same `include`, `ignore`, and
   `maxFileBytes` options as `pack_context`, plus `top`.
+- `ctxpack stats --changed/--since/--staged` (and the same inputs on the MCP
+  `stats_context` tool) scopes the scan to a git diff, exactly like pack:
+  `--changed` is `--since HEAD`, `--staged` compares the index, and `--staged
+  --since <ref>` compares the index to a ref.
 
 ### Fixed
 

@@ -164,6 +164,9 @@ Options:
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
+      --changed            Only scan files changed since HEAD
+      --since <ref>        Only scan files changed since a git ref
+      --staged             Only scan staged files (combine with --since)
   -h, --help               Show this help
 
 Exit codes: 0 on success; 1 for a missing root, an invalid --top, or a
@@ -393,6 +396,9 @@ function runStats(argv: string[]): number {
   let defaultIgnores: boolean | undefined;
   let configPath: string | undefined;
   let noConfig = false;
+  let changed = false;
+  let since: string | undefined;
+  let staged = false;
 
   const take = (flag: string, inline: string | undefined): string => {
     if (inline !== undefined) {
@@ -463,6 +469,16 @@ function runStats(argv: string[]): number {
         case "--no-config":
           noConfig = true;
           break;
+        case "--changed":
+          changed = true;
+          break;
+        case "--since":
+          takesValue = true;
+          since = take(token, inline);
+          break;
+        case "--staged":
+          staged = true;
+          break;
         default:
           if (token.startsWith("-")) throw new Error(`Unknown option: ${token}`);
           if (rootSet) throw new Error(`unexpected argument: ${token}`);
@@ -491,6 +507,25 @@ function runStats(argv: string[]): number {
     }
   }
 
+  if (changed && since !== undefined) {
+    console.error("--changed and --since are mutually exclusive");
+    return 1;
+  }
+  if (changed && staged) {
+    console.error("--changed and --staged are mutually exclusive");
+    return 1;
+  }
+  const ref = changed ? "HEAD" : since;
+  let onlyPaths: string[] | undefined;
+  if (ref !== undefined || staged) {
+    try {
+      onlyPaths = changedFiles({ root: resolved, ref, staged });
+    } catch (error) {
+      console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+
   try {
     const stats = collectStats({
       root: resolved,
@@ -499,6 +534,7 @@ function runStats(argv: string[]): number {
       ignore: [...(config?.ignore ?? []), ...ignore],
       maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
       defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
+      onlyPaths,
     });
     process.stdout.write(json ? `${JSON.stringify(stats, null, 2)}\n` : formatStats(stats));
     return 0;

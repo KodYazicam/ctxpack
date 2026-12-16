@@ -92,6 +92,14 @@ describe("collectStats", () => {
     const stats = collectStats({ root });
     expect(stats.byExtension.map((entry) => entry.extension)).toEqual([".md", ".txt"]);
     expect(stats.largest.map((entry) => entry.path)).toEqual(["a.md", "b.txt"]);
+
+    // The same tie in the opposite walk order exercises the other side of
+    // the extension comparison.
+    const reversed = project({ "a.txt": "x\n", "b.md": "x\n" });
+    expect(collectStats({ root: reversed }).byExtension.map((entry) => entry.extension)).toEqual([
+      ".md",
+      ".txt",
+    ]);
   });
 
   it("labels extensionless files and honours the byte cap", () => {

@@ -123,13 +123,17 @@ export function readSnapshot(path: string, options: SnapshotOptions = {}): Snaps
     if (typeof file.path !== "string" || typeof file.content !== "string") {
       throw new Error(`${path}: files[${index}] needs string path and content`);
     }
+    // Integers only: ctxpack writes integer estimates and byte counts, and
+    // the MCP diff_context output schema declares them as integers. A
+    // fractional value would pass here and then fail the protocol's output
+    // validation, so reject it where the offending file can be named.
     const tokens = file.tokens === undefined ? estimateTokens(file.content) : file.tokens;
-    if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) {
-      throw new Error(`${path}: files[${index}].tokens must be a non-negative number`);
+    if (typeof tokens !== "number" || !Number.isInteger(tokens) || tokens < 0) {
+      throw new Error(`${path}: files[${index}].tokens must be a non-negative integer`);
     }
     const size = file.size === undefined ? Buffer.byteLength(file.content) : file.size;
-    if (typeof size !== "number" || !Number.isFinite(size) || size < 0) {
-      throw new Error(`${path}: files[${index}].size must be a non-negative number`);
+    if (typeof size !== "number" || !Number.isInteger(size) || size < 0) {
+      throw new Error(`${path}: files[${index}].size must be a non-negative integer`);
     }
     return {
       path: file.path,

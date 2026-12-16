@@ -107,6 +107,28 @@ describe("secret redaction gaps", () => {
     }
   });
 
+  it("stays linear on a long single-line file", () => {
+    // A pathological line used to be rescanned from every offset: 32 KB took
+    // about four seconds, so 100 KB took minutes. The bound is generous; a
+    // quadratic scan misses it by an order of magnitude.
+    const letters = "a".repeat(100_000);
+    const dotted = "a.".repeat(50_000);
+    const started = performance.now();
+    expect(findSecrets(letters)).toEqual([]);
+    expect(findSecrets(dotted)).toEqual([]);
+    expect(redactSecrets(letters).count).toBe(0);
+    expect(redactSecrets(dotted).count).toBe(0);
+    expect(performance.now() - started).toBeLessThan(2000);
+  }, 120_000);
+
+  it("still finds a key after a long run", () => {
+    const line = "a.".repeat(50_000);
+    expect(kinds(`${line}API_KEY=abcdef123456`)).toContain("env-secret");
+    expect(redactSecrets(`${line}API_KEY=abcdef123456`).text.endsWith("API_KEY=[REDACTED]")).toBe(
+      true,
+    );
+  });
+
   it("keeps findSecrets and redactSecrets consistent", () => {
     const samples = [
       "DB_PASSWORD=hunter2hunter2",

@@ -44,6 +44,8 @@ export interface ScanSecretsInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
+  /** Apply the built-in noise ignores. Defaults to true. */
+  defaultIgnores?: boolean;
   limit?: number;
 }
 
@@ -118,6 +120,7 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
     extraIgnore: input.ignore?.filter(Boolean),
     include: input.include?.filter(Boolean),
     maxFileBytes: input.maxFileBytes,
+    defaultIgnores: input.defaultIgnores,
   });
   const hits: ScannedSecret[] = [];
   for (const entry of entries) {

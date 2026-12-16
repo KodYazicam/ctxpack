@@ -1,0 +1,137 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { run } from "../src/cli.js";
+import { scanSecrets } from "../src/mcp-tools.js";
+
+const SECRET = 'const key = "sk-abcdefghijklmnopqrstuvwxyz1234567890ab";\n';
+
+function project(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "ctxpack-secrets-"));
+  for (const [rel, body] of Object.entries(files)) {
+    const abs = join(root, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, body);
+  }
+  return root;
+}
+
+function capture(argv: string[]): { code: number; stdout: string; errors: string } {
+  const chunks: string[] = [];
+  const errors: string[] = [];
+  const origWrite = process.stdout.write;
+  const origErr = console.error;
+  const origLog = console.log;
+  process.stdout.write = ((chunk: unknown) => {
+    chunks.push(String(chunk));
+    return true;
+  }) as typeof process.stdout.write;
+  console.error = (msg?: unknown) => {
+    errors.push(String(msg ?? ""));
+  };
+  console.log = (msg?: unknown) => {
+    chunks.push(String(msg ?? "") + "\n");
+  };
+  let code: number;
+  try {
+    code = run(argv);
+  } finally {
+    process.stdout.write = origWrite;
+    console.error = origErr;
+    console.log = origLog;
+  }
+  return { code, stdout: chunks.join(""), errors: errors.join("\n") };
+}
+
+describe("scanSecrets defaultIgnores", () => {
+  it("skips the built-in noise directories unless disabled", () => {
+    const root = project({ "src/config.ts": SECRET, "dist/generated.ts": SECRET });
+    expect(scanSecrets({ root }).hits.map((hit) => hit.path)).toEqual(["src/config.ts"]);
+    expect(
+      scanSecrets({ root, defaultIgnores: false })
+        .hits.map((hit) => hit.path)
+        .sort(),
+    ).toEqual(["dist/generated.ts", "src/config.ts"]);
+  });
+});
+
+describe("ctxpack secrets command", () => {
+  it("prints one redacted line per hit", () => {
+    const root = project({ "src/config.ts": SECRET, "README.md": "# clean\n" });
+    const { code, stdout } = capture(["secrets", root]);
+    expect(code).toBe(0);
+    expect(stdout).toContain(`root      ${root}`);
+    expect(stdout).toContain("files     2");
+    expect(stdout).toContain("secrets   1");
+    expect(stdout).toContain("src/config.ts:1  openai-key");
+    expect(stdout).toContain("[REDACTED]");
+    expect(stdout).not.toContain("sk-abcdefghijklmnopqrstuvwxyz1234567890ab");
+  });
+
+  it("prints the MCP-shaped JSON with --json", () => {
+    const root = project({ "src/config.ts": SECRET });
+    const { code, stdout } = capture(["secrets", root, "--json"]);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout);
+    expect(parsed).toEqual(scanSecrets({ root }));
+    expect(Object.keys(parsed).sort()).toEqual([
+      "count",
+      "hits",
+      "root",
+      "scannedFiles",
+      "truncated",
+    ]);
+  });
+
+  it("caps hits with --limit and reports the remainder", () => {
+    const root = project({ "a.ts": SECRET, "b.ts": SECRET, "c.ts": SECRET });
+    const json = JSON.parse(capture(["secrets", root, "--json", "--limit", "2"]).stdout);
+    expect(json.count).toBe(3);
+    expect(json.hits).toHaveLength(2);
+    expect(json.truncated).toBe(true);
+
+    const human = capture(["secrets", root, "--limit", "1"]);
+    expect(human.stdout).toContain("more hit(s) not shown");
+  });
+
+  it("exits 1 for a hit only with --fail-on-secrets", () => {
+    const dirty = project({ "a.ts": SECRET });
+    const clean = project({ "a.ts": "export const a = 1;\n" });
+    expect(capture(["secrets", dirty]).code).toBe(0);
+    expect(capture(["secrets", dirty, "--fail-on-secrets"]).code).toBe(1);
+    expect(capture(["secrets", clean, "--fail-on-secrets"]).code).toBe(0);
+  });
+
+  it("composes include, ignore, and the config file", () => {
+    const root = project({ "src/a.ts": SECRET, "src/b.ts": SECRET, "docs/c.md": SECRET });
+    const include = capture(["secrets", root, "--json", "--include", "src/a.ts"]).stdout;
+    expect(JSON.parse(include).hits.map((hit: { path: string }) => hit.path)).toEqual(["src/a.ts"]);
+
+    const ignore = capture(["secrets", root, "--json", "--ignore", "src/**"]).stdout;
+    expect(JSON.parse(ignore).hits.map((hit: { path: string }) => hit.path)).toEqual(["docs/c.md"]);
+
+    writeFileSync(join(root, "ctxpack.config.json"), JSON.stringify({ include: ["docs/**"] }));
+    const config = capture(["secrets", root, "--json"]).stdout;
+    expect(JSON.parse(config).hits.map((hit: { path: string }) => hit.path)).toEqual(["docs/c.md"]);
+  });
+
+  it("rejects bad options and unreadable roots", () => {
+    const root = project({ "a.ts": SECRET });
+    for (const limit of ["abc", "0", "5001", "1.5"]) {
+      const result = capture(["secrets", root, "--limit", limit]);
+      expect(result.code).toBe(1);
+      expect(result.errors).toContain("--limit must be an integer between 1 and 5000");
+    }
+    expect(capture(["secrets", root, "--bogus"]).code).toBe(1);
+    expect(capture(["secrets", root, "--include"]).code).toBe(1);
+    expect(capture(["secrets", join(root, "missing")]).code).toBe(1);
+    expect(capture(["secrets", root, "--json=1"]).code).toBe(1);
+  });
+
+  it("shows help", () => {
+    const { code, stdout } = capture(["secrets", "--help"]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("ctxpack secrets");
+  });
+});

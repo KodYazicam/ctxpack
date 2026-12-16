@@ -48,22 +48,52 @@ const PATTERNS: Array<{ kind: string; regex: RegExp }> = [
 ];
 
 export function findSecrets(content: string): SecretHit[] {
-  const hits: SecretHit[] = [];
-  const lines = content.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    for (const { kind, regex } of PATTERNS) {
-      regex.lastIndex = 0;
-      if (regex.test(line)) {
+  // Scan the whole text, not one line at a time: redaction already works on
+  // the whole text, so a pattern may match across a newline (a PEM block, or
+  // `password =` followed by its quoted value on the next line). Line-based
+  // scanning silently missed those and disagreed with redactSecrets.
+  const lineStarts = [0];
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] === "\n") lineStarts.push(i + 1);
+  }
+  const hits: Array<SecretHit & { order: number }> = [];
+  const seen = new Set<string>();
+  PATTERNS.forEach(({ kind, regex }, order) => {
+    regex.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(content)) !== null) {
+      if (match[0].length === 0) {
+        regex.lastIndex += 1;
+        continue;
+      }
+      const line = lineNumber(lineStarts, match.index);
+      // One hit per pattern per line, like the old line-by-line scan.
+      const key = `${line}:${order}`;
+      if (!seen.has(key)) {
+        seen.add(key);
         hits.push({
-          line: i + 1,
+          line,
           kind,
-          snippet: snippetFor(line),
+          snippet: snippetForMatch(content, match.index, match[0].length),
+          order,
         });
       }
     }
+  });
+  hits.sort((a, b) => a.line - b.line || a.order - b.order);
+  return hits.map(({ line, kind, snippet }) => ({ line, kind, snippet }));
+}
+
+/** 1-based line number of an offset, via binary search over line starts. */
+function lineNumber(lineStarts: number[], index: number): number {
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (lineStarts[mid] <= index) low = mid + 1;
+    else high = mid - 1;
   }
-  return hits;
+  return high + 1;
 }
 
 export function redactSecrets(content: string): { text: string; count: number } {
@@ -77,6 +107,21 @@ export function redactSecrets(content: string): { text: string; count: number } 
     });
   }
   return { text, count };
+}
+
+/**
+ * Snippet for a match, masked before shortening: the match itself may cross
+ * lines, so only its first line is shown and the matched span on that line is
+ * replaced even when the pattern needs the following lines to match.
+ */
+function snippetForMatch(content: string, index: number, length: number): string {
+  const lineStart = content.lastIndexOf("\n", index - 1) + 1;
+  let lineEnd = content.indexOf("\n", index);
+  if (lineEnd === -1) lineEnd = content.length;
+  const line = content.slice(lineStart, lineEnd).replace(/\r$/, "");
+  const from = Math.max(0, Math.min(index - lineStart, line.length));
+  const to = Math.max(from, Math.min(index - lineStart + length, line.length));
+  return snippetFor(line.slice(0, from) + REDACTED + line.slice(to));
 }
 
 /**

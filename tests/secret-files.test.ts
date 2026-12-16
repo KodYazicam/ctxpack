@@ -83,7 +83,7 @@ describe("secret-file denylist", () => {
     ).toEqual([]);
   });
 
-  it("blocks every denylisted name and keeps the documented templates", () => {
+  it("blocks every denylisted name and keeps the documented templates and public keys", () => {
     const root = project({
       ".env": SECRET,
       ".env.local": SECRET,
@@ -115,7 +115,13 @@ describe("secret-file denylist", () => {
       "src/a.ts": "export const a = 1;\n",
     });
     const paths = pack({ root, defaultIgnores: false, include: ["**"] }).files.map((f) => f.path);
-    expect(paths.sort()).toEqual([".env.example", ".env.sample", ".env.template", "src/a.ts"]);
+    expect(paths.sort()).toEqual([
+      ".env.example",
+      ".env.sample",
+      ".env.template",
+      "id_rsa.pub",
+      "src/a.ts",
+    ]);
   });
 
   it.skipIf(process.platform === "win32")(

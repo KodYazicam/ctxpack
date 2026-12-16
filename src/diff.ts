@@ -38,10 +38,15 @@ export interface SnapshotDiff {
 }
 
 /**
- * Read a snapshot from a directory (packed in memory with the default
- * options) or from a JSON pack written by `ctxpack --format json`.
+ * Read a snapshot from a directory or from a JSON pack written by
+ * `ctxpack --format json`.
+ *
+ * A directory is packed in memory without a token budget by default, so the
+ * diff sees every file: a budget would drop files by rank and could turn a
+ * small edit into phantom added/removed entries. Pass `maxTokens` to compare
+ * a deliberately budgeted view instead.
  */
-export function readSnapshot(path: string): Snapshot {
+export function readSnapshot(path: string, options: { maxTokens?: number } = {}): Snapshot {
   let isDirectory: boolean;
   try {
     isDirectory = statSync(path).isDirectory();
@@ -50,7 +55,10 @@ export function readSnapshot(path: string): Snapshot {
     throw new Error(`cannot read ${path}: ${message}`);
   }
   if (isDirectory) {
-    const result = pack({ root: path });
+    const result = pack({
+      root: path,
+      maxTokens: options.maxTokens ?? Number.MAX_SAFE_INTEGER,
+    });
     const files = result.files.map((file) => ({
       path: file.path,
       tokens: file.tokens,

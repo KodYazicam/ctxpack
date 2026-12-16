@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CLI's git-aware filters, so a workflow can pack only the files a pull
   request touches (the checkout must contain the base ref).
 
+### Fixed
+
+- Ranking matches `src/`, `lib/`, `tests/`, and `docs/` at any depth: a
+  monorepo package's source now outranks its tests exactly like the root's,
+  instead of losing the boost below the packed root.
+
 ## [1.3.0] - 2026-12-16
 
 ### Added

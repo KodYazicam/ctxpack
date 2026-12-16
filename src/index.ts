@@ -1,4 +1,13 @@
-export { pack, type PackOptions, type PackResult, type PackedFile, type OutputFormat } from "./pack.js";
+export {
+  pack,
+  splitPack,
+  type PackOptions,
+  type PackResult,
+  type PackedFile,
+  type PackPart,
+  type SplitPackOptions,
+  type OutputFormat,
+} from "./pack.js";
 export { estimateTokens, heuristicTokens } from "./tokens.js";
 export { findSecrets, redactSecrets } from "./secrets.js";
 export { walkFiles, buildTree } from "./walk.js";

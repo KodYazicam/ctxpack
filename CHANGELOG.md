@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stats: `--changed` is `--since HEAD`, `--staged` compares the index, and
   `--staged --since <ref>` compares the index to a ref. This is the quickest
   way to check only the secrets a pull request touches.
+- `--split-tokens <n>` (config `splitTokens`, GitHub Action `split-tokens`,
+  library `splitPack()`) writes a pack as a numbered series (`out.1.md`,
+  `out.2.md`, …) instead of one file. Each part is a complete pack within its
+  own token budget in every format; `--max-tokens` still caps the whole pack,
+  a single oversized file keeps a part to itself, `--summary` lists the parts,
+  and parts from a previous run are never packed into the next one.
 - MCP `stats_context` tool: summarizes what a pack would contain (files,
   bytes, estimated tokens, secret-like hits, per-extension breakdown, largest
   files) without rendering it. It accepts the same `include`, `ignore`, and

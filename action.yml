@@ -35,6 +35,10 @@ inputs:
     description: Truncate files larger than this many bytes. Empty uses the CLI default (200000).
     required: false
     default: ""
+  split-tokens:
+    description: Split the output into numbered parts of at most this many tokens. Empty writes a single file.
+    required: false
+    default: ""
   redact:
     description: Redact secret-like strings (true/false).
     required: false
@@ -84,6 +88,7 @@ runs:
         INPUT_INCLUDE: ${{ inputs.include }}
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
+        INPUT_SPLIT_TOKENS: ${{ inputs.split-tokens }}
         INPUT_REDACT: ${{ inputs.redact }}
         INPUT_TREE: ${{ inputs.tree }}
         INPUT_FAIL_ON_SECRETS: ${{ inputs.fail-on-secrets }}
@@ -133,6 +138,9 @@ runs:
         fi
         if [[ -n "$INPUT_MAX_FILE_BYTES" ]]; then
           args+=(--max-file-bytes "$INPUT_MAX_FILE_BYTES")
+        fi
+        if [[ -n "$INPUT_SPLIT_TOKENS" ]]; then
+          args+=(--split-tokens "$INPUT_SPLIT_TOKENS")
         fi
 
         add_globs() {

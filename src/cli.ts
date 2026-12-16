@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { writeFileSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { pack, type OutputFormat } from "./pack.js";
+import { writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { basename, dirname, extname, resolve } from "node:path";
+import { pack, splitPack, type OutputFormat, type PackPart } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
 import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
@@ -60,6 +60,7 @@ Options:
       --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
       --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --split-tokens <n>   Write out.1, out.2, … each at most n tokens (needs --out)
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
@@ -238,6 +239,7 @@ interface Args {
   include: string[];
   defaultIgnores?: boolean;
   maxFileBytes?: number;
+  splitTokens?: number;
   config?: string;
   noConfig: boolean;
   since?: string;
@@ -365,6 +367,9 @@ function parseArgs(argv: string[]): Args {
         break;
       case "--max-file-bytes":
         args.maxFileBytes = Number(value(token));
+        break;
+      case "--split-tokens":
+        args.splitTokens = Number(value(token));
         break;
       case "--changed":
         args.changed = true;
@@ -891,6 +896,7 @@ export function run(argv: string[]): number {
   const summaryFile =
     args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
   const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
+  const splitTokens = args.splitTokens ?? config?.splitTokens;
   const include = [...(config?.include ?? []), ...args.include].filter(Boolean);
   const ignore = [...(config?.ignore ?? []), ...args.ignore].filter(Boolean);
 
@@ -904,6 +910,14 @@ export function run(argv: string[]): number {
   }
   if (maxFileBytes !== undefined && (!Number.isInteger(maxFileBytes) || maxFileBytes <= 0)) {
     console.error("--max-file-bytes must be a positive integer");
+    return 1;
+  }
+  if (splitTokens !== undefined && (!Number.isFinite(splitTokens) || splitTokens <= 0)) {
+    console.error("--split-tokens must be a positive number");
+    return 1;
+  }
+  if (splitTokens !== undefined && out === undefined) {
+    console.error("--split-tokens requires --out");
     return 1;
   }
   // The summary is written after the pack, so the same path would silently
@@ -951,7 +965,12 @@ export function run(argv: string[]): number {
       tree,
       // Never pack the file we are about to write. Without this a second
       // `ctxpack . -o prompt.md` would include the first prompt.md in itself.
-      skipPaths: [out, summaryFile]
+      // A split writes a series, so its previous parts are skipped as well.
+      skipPaths: [
+        out,
+        summaryFile,
+        ...(splitTokens !== undefined && out !== undefined ? stalePartPaths(out) : []),
+      ]
         .filter((path): path is string => Boolean(path))
         .map((path) => resolve(path)),
     });
@@ -961,6 +980,21 @@ export function run(argv: string[]): number {
   }
 
   const summary = `files=${result.files.length}  dropped=${result.dropped.length}  tokens≈${result.tokens}  redacted=${result.redactedCount}`;
+
+  let split: { parts: PackPart[]; paths: string[] } | undefined;
+  if (splitTokens !== undefined && out !== undefined) {
+    try {
+      const parts = splitPack(result.files, { root, maxTokens: splitTokens, format, tree });
+      split = { parts, paths: parts.map((part) => resolve(partPath(out, part.index))) };
+    } catch (error) {
+      console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+    if (summaryFile !== undefined && split.paths.includes(resolve(summaryFile))) {
+      console.error("--summary must not point at one of the split part files");
+      return 1;
+    }
+  }
 
   if (args.verbose || args.dryRun) {
     for (const file of result.files) {
@@ -990,11 +1024,29 @@ export function run(argv: string[]): number {
   };
 
   if (args.dryRun) {
+    if (split) {
+      const plan = split;
+      plan.parts.forEach((part, index) => {
+        console.error(
+          `part ${index + 1}/${plan.parts.length}  ${plan.paths[index]}  files=${part.files.length}  tokens≈${part.tokens}`,
+        );
+      });
+    }
     console.error(`dry-run  ${summary}`);
     return reportSecrets() ? 1 : 0;
   }
 
-  if (out) {
+  if (split) {
+    for (let index = 0; index < split.parts.length; index += 1) {
+      const part = split.parts[index];
+      const partPath = split.paths[index];
+      if (!writeOutput(partPath, part.output)) return 1;
+      console.error(
+        `wrote ${partPath}  part ${index + 1}/${split.parts.length}  files=${part.files.length}  tokens≈${part.tokens}`,
+      );
+    }
+    console.error(`split  parts=${split.parts.length}  ${summary}`);
+  } else if (out) {
     const outPath = resolve(out);
     if (!writeOutput(outPath, result.output)) return 1;
     console.error(`wrote ${outPath}  ${summary}`);
@@ -1009,6 +1061,7 @@ export function run(argv: string[]): number {
   // the run look half-successful.
   if (summaryFile) {
     const summaryPath = resolve(summaryFile);
+    const plan = split;
     const body = `${JSON.stringify(
       {
         root,
@@ -1018,6 +1071,15 @@ export function run(argv: string[]): number {
         redacted: result.redactedCount,
         format,
         kept: result.files.map((file) => ({ path: file.path, tokens: file.tokens })),
+        ...(plan
+          ? {
+              parts: plan.parts.map((part, index) => ({
+                path: plan.paths[index],
+                files: part.files.length,
+                tokens: part.tokens,
+              })),
+            }
+          : {}),
       },
       null,
       2,
@@ -1039,6 +1101,35 @@ function writeOutput(path: string, text: string): boolean {
     console.error(`ctxpack: cannot write ${path}: ${message}`);
     return false;
   }
+}
+
+/** `context.md` -> `context.3.md`; a file without an extension -> `context.3`. */
+function partPath(out: string, index: number): string {
+  const ext = extname(out);
+  const base = ext ? out.slice(0, -ext.length) : out;
+  return `${base}.${index}${ext}`;
+}
+
+/**
+ * Parts written by a previous split run. They are outputs, not source, so a
+ * re-pack must skip them even when they sit inside the packed directory.
+ */
+function stalePartPaths(out: string): string[] {
+  const dir = dirname(resolve(out));
+  const ext = extname(out);
+  const base = basename(out, ext);
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const pattern = new RegExp(`^${escapeRegExp(base)}\\.\\d+${escapeRegExp(ext)}$`);
+  return names.filter((name) => pattern.test(name)).map((name) => resolve(dir, name));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function startMcp(): void {

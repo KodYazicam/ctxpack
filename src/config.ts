@@ -15,6 +15,8 @@ export interface CtxpackConfig {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
+  /** Split the output into numbered parts of at most this many tokens. */
+  splitTokens?: number;
 }
 
 export const CONFIG_FILE = "ctxpack.config.json";
@@ -31,6 +33,7 @@ const KEYS = new Set([
   "include",
   "ignore",
   "maxFileBytes",
+  "splitTokens",
 ]);
 
 const FORMATS = new Set(["markdown", "xml", "json"]);
@@ -78,6 +81,12 @@ export function loadConfig(path: string): CtxpackConfig {
           throw new Error(`${path}: maxFileBytes must be a positive integer`);
         }
         config.maxFileBytes = value;
+        break;
+      case "splitTokens":
+        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+          throw new Error(`${path}: splitTokens must be a positive number`);
+        }
+        config.splitTokens = value;
         break;
       case "format":
         if (typeof value !== "string" || !FORMATS.has(value)) {

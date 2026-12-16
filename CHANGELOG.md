@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `foo/**/` no longer re-excludes a file under `foo/sub` after
   `!foo/sub/` un-ignored that directory. Both cases match `git ls-files`, and
   the seeded differential test grew the two pattern combinations.
+- The GitHub Action rejects `out` and `summary` pointing at the same file
+  instead of replacing the context pack with the stats JSON.
 
 ## [1.2.1] - 2026-12-16
 

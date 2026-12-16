@@ -1,6 +1,6 @@
 # Contributing to ctxpack
 
-Thanks for helping. Licensed under Apache-2.0.
+Thanks for helping. Released under MIT-0 (no attribution required).
 
 ## Setup
 
@@ -24,4 +24,4 @@ npm run typecheck
 
 1. Fork and branch from `main`.
 2. Add or update tests.
-3. Keep the license notice intact.
+3. Keep changes compatible with the MIT-0 license.

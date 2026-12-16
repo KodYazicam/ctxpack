@@ -17,7 +17,7 @@
     "ai-agent",
     "llm-tools"
   ],
-  "license": "Apache-2.0",
+  "license": "MIT-0",
   "author": "Batuhan (KodYazicam) <https://github.com/KodYazicam>",
   "homepage": "https://github.com/KodYazicam/ctxpack",
   "repository": {

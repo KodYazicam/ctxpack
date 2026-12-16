@@ -82,7 +82,7 @@ How gitignore works:
   .gitignore plus every nested .gitignore. Symlinks that leave the root or
   loop are skipped. .env.example / .env.sample / .env.template are kept.
 
-License: Apache-2.0.
+License: MIT-0.
 https://github.com/KodYazicam/ctxpack
 `.trim();
 }

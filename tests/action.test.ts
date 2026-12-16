@@ -139,6 +139,13 @@ describe("composite action", () => {
     }
   });
 
+  it("fails when the summary would overwrite the pack", () => {
+    const run = runAction({ INPUT_OUT: "ctxpack.md", INPUT_SUMMARY: "ctxpack.md" });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain("must be different files");
+    expect(run.args).toBeNull();
+  });
+
   it("splits comma- and newline-separated globs", () => {
     const run = runAction({ INPUT_INCLUDE: "src/**, README.md", INPUT_IGNORE: "*.test.ts" });
     expect(run.status).toBe(0);

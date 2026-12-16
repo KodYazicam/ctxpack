@@ -55,6 +55,8 @@ export interface SnapshotOptions {
   ignore?: string[];
   maxFileBytes?: number;
   defaultIgnores?: boolean;
+  /** CLI-only escape hatch for the secret-file denylist. */
+  allowSecretFiles?: boolean;
 }
 
 /**
@@ -84,6 +86,7 @@ export function readSnapshot(path: string, options: SnapshotOptions = {}): Snaps
       extraIgnore: options.ignore?.filter(Boolean),
       maxFileBytes: options.maxFileBytes,
       defaultIgnores: options.defaultIgnores,
+      allowSecretFiles: options.allowSecretFiles,
     });
     const files = result.files.map((file) => ({
       path: file.path,

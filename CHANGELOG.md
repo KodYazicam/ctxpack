@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--allow-secret-files` is the CLI-only escape hatch for the secret-file
+  denylist. It warns on stderr; the MCP server, the GitHub Action, and the
+  config file have no equivalent.
+- Redaction covers URL credentials (only the password is replaced),
+  quoted JSON/YAML secret keys, unquoted `KEY=value` assignments for
+  secret-named keys, and `Authorization: Basic`/`Bearer` headers.
+  Placeholders (`changeme`, `your_*`, `<...>`, `${...}`, `process.env.*`,
+  `xxxx`) are skipped.
+- `tests/golden/` holds true-positive and must-not-redact fixtures, run by
+  one test.
+
+### Fixed
+
+- Secret files are never packed, whatever `defaultIgnores`, `--include`,
+  `--ignore`, or a negation says. `pack_context` and `stats_context` with
+  `defaultIgnores: false` no longer include `.env`.
+- `defaultIgnores` now only controls the built-in noise list; its
+  description says so on every surface.
+- `findSecrets` and `redactSecrets` share the same patterns and placeholder
+  rules, so a hit and a redaction agree. SARIF reports the new kinds.
+
+### Security
+
+- A hard filename denylist blocks `.env`, `.env.*` (except
+  `.example`/`.sample`/`.template`), `*.pem`, `*.key`, `*.p12`, `id_rsa*`,
+  `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, and `credentials.json` on
+  every surface.
+
 ## [1.4.0] - 2026-12-16
 
 The GitHub Action gains the CLI's git-aware filters, and ranking now treats a

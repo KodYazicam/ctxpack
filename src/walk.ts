@@ -56,11 +56,18 @@ export interface WalkOptions {
   maxFileBytes?: number;
   include?: string[];
   /**
-   * Apply the built-in noise ignores (node_modules, dist, lockfiles, .env…).
-   * Defaults to true; `.gitignore` and `extraIgnore` always apply. Set false
+   * Apply the built-in noise ignores (node_modules, dist, lockfiles).
+   * Defaults to true; `.gitignore` and `extraIgnore` always apply. Secret
+   * files are filtered by the packing surfaces above this walker. Set false
    * together with a narrow `include` to reach a generated file.
    */
   defaultIgnores?: boolean;
+  /**
+   * CLI-only escape hatch: when true, the walker's legacy default entries for
+   * .env files are not applied. The packing surfaces still enforce the hard
+   * secret-file denylist unless they also pass this.
+   */
+  allowSecretFiles?: boolean;
   /**
    * Absolute paths that must never be packed, e.g. the file the CLI is about
    * to write. Applied before ignore/include rules so an explicit `--include`
@@ -123,7 +130,9 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   // location, which is the path git itself sees after getcwd().
   const ancestorRules = loadAncestorIgnoreRules(rootReal);
   const rules = [
-    ...(options.defaultIgnores !== false ? defaultIgnoreRules() : []),
+    ...(options.defaultIgnores !== false
+      ? defaultIgnoreRules(options.allowSecretFiles !== true)
+      : []),
     ...ancestorRules,
     ...loadIgnoreRules(root, { defaults: false }),
   ];

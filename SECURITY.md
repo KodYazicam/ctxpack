@@ -34,11 +34,28 @@ Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 - npm access tokens (`npm_…`)
 - Discord bot tokens, PyPI tokens (`pypi-…`), Postman API keys (`PMAK-…`), Shopify access tokens (`shpat_…`), Twilio API keys (`SK` + hex), and Azure Storage `AccountKey=` values
 - PEM private keys
-- Quoted `password=` / `api_key=` assignments
+- Generic secret-named assignments, quoted or unquoted (`password=`,
+  `DB_PASSWORD=`, `"api_key": "…"`, `token: "…"`), with values of at least
+  8 characters
+- URL credentials (`postgres://user:<password>@host`): only the password is
+  redacted
+- `Authorization: Basic …` and `Authorization: Bearer …` headers
+
+Placeholders are skipped: `changeme`, `your_*`, `<...>`, `${...}`,
+`process.env.*`, and `xxxx`.
+
+Separately, files with secret-bearing names are never packed by filename:
+`.env`, `.env.*` (except `.example`, `.sample`, `.template`), `*.pem`,
+`*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`,
+and `credentials.json`. This denylist applies regardless of
+`defaultIgnores`, `--include`, `--ignore`, or the surface (CLI, MCP, GitHub
+Action). Only the CLI exposes `--allow-secret-files`, and it warns on stderr.
 
 The README's [secret redaction](README.md#secret-redaction) section is the canonical list.
 
-It will miss custom formats. If a file must never leave the machine, `--ignore` it.
+It will miss custom formats, and a secret split across strings or built at
+runtime can evade a regex. The filename denylist only covers common names.
+If a file must never leave the machine, `--ignore` it.
 
 ## Reporting a vulnerability
 

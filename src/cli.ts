@@ -60,9 +60,12 @@ Options:
       --ignore <glob>      Extra ignore glob (repeatable)
       --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --include <glob>     Only include matching paths (repeatable; ! excludes)
-      --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
+      --no-default-ignores Disable built-in ignores (dist/, lockfiles, …)
       --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --allow-secret-files
+                           Pack .env and key files too (the secret-file
+                           denylist is bypassed; handle the output as secret)
       --split-tokens <n>   Write out.1, out.2, … each at most n tokens (needs --out)
       --header <text>      Prepend a header or instruction to the output
       --config <file>      Load options from a JSON config
@@ -91,9 +94,12 @@ How ranking works:
   files are penalized so a 2 MB generated dump does not eat the budget.
 
 How gitignore works:
-  Built-in skips (node_modules, .git, dist, lockfiles, .env) plus the root
-  .gitignore plus every nested .gitignore. Symlinks that leave the root or
-  loop are skipped. .env.example / .env.sample / .env.template are kept.
+  Built-in skips (node_modules, .git, dist, lockfiles) plus the root
+  .gitignore plus every nested .gitignore. Secret files (.env, *.pem, *.key,
+  id_rsa*, .npmrc, .netrc, credentials.json, …) are always skipped, whatever
+  the ignore/include rules say; --allow-secret-files is the CLI escape hatch.
+  Symlinks that leave the root or loop are skipped. .env.example / .env.sample /
+  .env.template are kept.
 
 License: MIT-0.
 https://github.com/KodYazicam/ctxpack
@@ -149,6 +155,8 @@ Options:
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
+      --allow-secret-files Compare .env and key files too (bypasses the
+                           secret-file denylist; handle the result as secret)
   -h, --help               Show this help
 
 The walker options apply to directory sides; a JSON pack already carries
@@ -187,6 +195,8 @@ Options:
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
+      --allow-secret-files Scan .env and key files too (bypasses the
+                           secret-file denylist; handle the result as secret)
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
@@ -221,6 +231,8 @@ Options:
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
+      --allow-secret-files Scan .env and key files too (bypasses the
+                           secret-file denylist; handle the result as secret)
       --fail-on-secrets    Exit 1 when at least one hit is found
       --changed            Only scan files changed since HEAD
       --since <ref>        Only scan files changed since a git ref
@@ -247,6 +259,7 @@ interface Args {
   ignoreFiles: string[];
   include: string[];
   defaultIgnores?: boolean;
+  allowSecretFiles?: boolean;
   maxFileBytes?: number;
   splitTokens?: number;
   header?: string;
@@ -379,6 +392,9 @@ function parseArgs(argv: string[]): Args {
       case "--default-ignores":
         args.defaultIgnores = true;
         break;
+      case "--allow-secret-files":
+        args.allowSecretFiles = true;
+        break;
       case "--max-file-bytes":
         args.maxFileBytes = Number(value(token));
         break;
@@ -429,6 +445,7 @@ function runDiff(argv: string[]): number {
   let positionalOnly = false;
   let maxFileBytes: number | undefined;
   let defaultIgnores: boolean | undefined;
+  let allowSecretFiles = false;
 
   try {
     while (rest.length) {
@@ -493,6 +510,9 @@ function runDiff(argv: string[]): number {
         case "--default-ignores":
           defaultIgnores = true;
           break;
+        case "--allow-secret-files":
+          allowSecretFiles = true;
+          break;
         default:
           if (token.startsWith("-")) throw new Error(`Unknown option: ${token}`);
           paths.push(token);
@@ -510,7 +530,9 @@ function runDiff(argv: string[]): number {
       ignore: [...readIgnoreFiles(ignoreFiles), ...ignore],
       maxFileBytes,
       defaultIgnores,
+      allowSecretFiles,
     };
+    if (allowSecretFiles) warnSecretFiles();
     const diff = diffSnapshots(
       readSnapshot(resolve(paths[0]), options),
       readSnapshot(resolve(paths[1]), options),
@@ -534,6 +556,7 @@ function runStats(argv: string[]): number {
   let rootSet = false;
   let maxFileBytes: number | undefined;
   let defaultIgnores: boolean | undefined;
+  let allowSecretFiles = false;
   let configPath: string | undefined;
   let noConfig = false;
   let changed = false;
@@ -605,6 +628,9 @@ function runStats(argv: string[]): number {
           break;
         case "--default-ignores":
           defaultIgnores = true;
+          break;
+        case "--allow-secret-files":
+          allowSecretFiles = true;
           break;
         case "--config":
           takesValue = true;
@@ -682,6 +708,7 @@ function runStats(argv: string[]): number {
   }
 
   try {
+    if (allowSecretFiles) warnSecretFiles();
     const stats = collectStats({
       root: resolved,
       top,
@@ -689,6 +716,7 @@ function runStats(argv: string[]): number {
       ignore: [...ignoreFilePatterns, ...(config?.ignore ?? []), ...ignore],
       maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
       defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
+      allowSecretFiles,
       onlyPaths,
     });
     process.stdout.write(json ? `${JSON.stringify(stats, null, 2)}\n` : formatStats(stats));
@@ -732,6 +760,7 @@ function runSecrets(argv: string[]): number {
   let rootSet = false;
   let maxFileBytes: number | undefined;
   let defaultIgnores: boolean | undefined;
+  let allowSecretFiles = false;
   let configPath: string | undefined;
   let noConfig = false;
   let changed = false;
@@ -806,6 +835,9 @@ function runSecrets(argv: string[]): number {
           break;
         case "--default-ignores":
           defaultIgnores = true;
+          break;
+        case "--allow-secret-files":
+          allowSecretFiles = true;
           break;
         case "--fail-on-secrets":
           failOnSecrets = true;
@@ -886,12 +918,14 @@ function runSecrets(argv: string[]): number {
 
   const ref = changed ? "HEAD" : since;
   try {
+    if (allowSecretFiles) warnSecretFiles();
     const result = scanSecrets({
       root: resolved,
       include: [...(config?.include ?? []), ...include],
       ignore: [...ignoreFilePatterns, ...(config?.ignore ?? []), ...ignore],
       maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
       defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
+      allowSecretFiles,
       since: ref,
       staged,
       limit,
@@ -907,6 +941,12 @@ function runSecrets(argv: string[]): number {
     console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+}
+
+function warnSecretFiles(): void {
+  console.error(
+    "ctxpack: warning: --allow-secret-files bypasses the secret-file denylist; the output may contain .env files or private keys",
+  );
 }
 
 export function run(argv: string[]): number {
@@ -943,6 +983,7 @@ export function run(argv: string[]): number {
     console.log(packageVersion());
     return 0;
   }
+  if (args.allowSecretFiles) warnSecretFiles();
   const root = resolve(args.root);
   let config: CtxpackConfig | undefined;
   let configPath: string | undefined;
@@ -1043,6 +1084,7 @@ export function run(argv: string[]): number {
       extraIgnore: ignore,
       include,
       defaultIgnores,
+      allowSecretFiles: args.allowSecretFiles,
       onlyPaths,
       maxFileBytes,
       redact,

@@ -632,10 +632,9 @@ export function run(argv: string[]): number {
     }
   }
 
-  // A secret in a file that the budget dropped is not in the output, so it
-  // must not show up in the "left in output" warning or fail the guard.
-  const keptPaths = new Set(result.files.map((file) => file.path));
-  const secretsInOutput = result.secrets.filter((hit) => keptPaths.has(hit.path));
+  // pack() already reports only the secrets that reached the output; a secret
+  // in a file the budget dropped must not fail the guard or print a warning.
+  const secretsInOutput = result.secrets;
   const reportSecrets = (): boolean => {
     if (secretsInOutput.length && redact) {
       console.error(`# redacted ${result.redactedCount} secret-like string(s)`);

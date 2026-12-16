@@ -302,7 +302,7 @@ function render(input: {
     const files = input.files
       .map(
         (f) =>
-          `<file path="${escapeXml(f.path)}" tokens="${f.tokens}">\n${escapeXml(f.content)}\n</file>`,
+          `<file path="${escapeXmlAttribute(f.path)}" tokens="${f.tokens}">\n${escapeXml(f.content)}\n</file>`,
       )
       .join("\n");
     const tree = input.tree ? `<tree>\n${escapeXml(input.tree)}\n</tree>\n` : "";
@@ -315,13 +315,16 @@ function render(input: {
     ``,
   ];
   if (input.tree) {
-    parts.push(`## Repository tree`, ``, "```", input.tree, "```", ``);
+    // A file name may itself contain a fence, so the tree needs a longer one
+    // than any backtick run it contains, exactly like file content below.
+    const fence = uniqueFence(input.tree);
+    parts.push(`## Repository tree`, ``, fence, input.tree, fence, ``);
   }
   for (const file of input.files) {
     const lang = langFromPath(file.path);
     const fence = uniqueFence(file.content);
     parts.push(
-      `## ${file.path}`,
+      `## ${displayPath(file.path)}`,
       ``,
       `${fence}${lang}`,
       file.content.replace(/\s+$/, ""),
@@ -330,6 +333,26 @@ function render(input: {
     );
   }
   return parts.join("\n");
+}
+
+/**
+ * A path can contain any byte except NUL and `/` on POSIX, including a
+ * newline. In a markdown heading a newline would start a new section, so
+ * control characters are shown escaped instead.
+ */
+function displayPath(path: string): string {
+  return path.replace(/[\u0000-\u001f\u007f]/g, (ch) => {
+    switch (ch) {
+      case "\n":
+        return "\\n";
+      case "\r":
+        return "\\r";
+      case "\t":
+        return "\\t";
+      default:
+        return `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    }
+  });
 }
 
 function langFromPath(path: string): string {
@@ -363,4 +386,16 @@ function escapeXml(value: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
+}
+
+/**
+ * Attribute values are normalized by every XML parser: a literal tab,
+ * newline, or carriage return becomes a space before the document is read.
+ * Character references survive that step, so a path is kept byte-exact.
+ */
+function escapeXmlAttribute(value: string): string {
+  return escapeXml(value)
+    .replaceAll("\t", "&#9;")
+    .replaceAll("\n", "&#10;")
+    .replaceAll("\r", "&#13;");
 }

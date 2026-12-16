@@ -201,8 +201,19 @@ function readLines(file: string): string[] {
     // the whole pack.
     return [];
   }
+  return splitIgnoreLines(text);
+}
+
+/**
+ * Lines of an ignore file, split like git: on LF only, with exactly one
+ * trailing CR removed from each line. A CRLF file therefore behaves like an LF
+ * one, and so does a final line that ends in CR without a newline. A CR in the
+ * middle of a line, or two of them at the end, stay part of the pattern, which
+ * is what git does too. A leading UTF-8 BOM is dropped.
+ */
+export function splitIgnoreLines(text: string): string[] {
   const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  return withoutBom.split(/\r?\n/);
+  return withoutBom.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
 function compileLines(lines: string[], base: string): IgnoreRule[] {
@@ -284,8 +295,8 @@ function literalSegment(part: string): IgnoreSegment {
  * records that the separator before a segment was escaped, which matters for
  * globstar semantics (`**\/` cannot match zero components). A slash inside a
  * bracket expression is a class member (`[a/b].txt` matches `a.txt`), so a
- * bracket is copied whole and never split; an unterminated `[` is literal,
- * exactly as [parseClass] treats it.
+ * bracket is copied whole and never split. A malformed bracket expression makes
+ * the whole pattern unmatchable, so the rest of the line is kept in one piece.
  */
 function splitPatternSegments(line: string): Array<{ text: string; escapedBefore: boolean }> {
   const segments: Array<{ text: string; escapedBefore: boolean }> = [];
@@ -309,11 +320,13 @@ function splitPatternSegments(line: string): Array<{ text: string; escapedBefore
     }
     if (ch === "[") {
       const parsed = parseClass(line, i);
-      if (parsed) {
-        current += line.slice(i, parsed.next);
-        i = parsed.next - 1;
-        continue;
+      if (!parsed) {
+        current += line.slice(i);
+        break;
       }
+      current += line.slice(i, parsed.next);
+      i = parsed.next - 1;
+      continue;
     }
     if (ch === "/") {
       push(false);
@@ -332,6 +345,9 @@ function compileSegment(raw: string, minOne = false): IgnoreSegment {
   // regular `*` that cannot cross `/`.
   if (/^\*{2,}$/.test(raw)) return minOne ? { ...GLOBSTAR, minOne: true } : GLOBSTAR;
   const tokens = tokenize(raw);
+  // git's wildmatch reports a malformed bracket expression (an unterminated
+  // class, an unknown POSIX class) and the whole pattern then matches nothing.
+  if (tokens === null) return { globstar: false, match: () => false };
   return { globstar: false, match: (part) => matchTokens(tokens, part) };
 }
 
@@ -379,7 +395,12 @@ const POSIX_CLASSES: Record<string, Array<[number, number]>> = {
   xdigit: [[48, 57], [65, 70], [97, 102]],
 };
 
-function tokenize(pattern: string): GlobToken[] {
+/**
+ * Tokens for one path component, or null when the pattern has a malformed
+ * bracket expression. git's wildmatch aborts such a pattern, so it never
+ * matches anything (it is not retried as a literal `[`).
+ */
+function tokenize(pattern: string): GlobToken[] | null {
   const tokens: GlobToken[] = [];
   for (let i = 0; i < pattern.length; ) {
     const ch = pattern[i];
@@ -400,11 +421,10 @@ function tokenize(pattern: string): GlobToken[] {
     }
     if (ch === "[") {
       const parsed = parseClass(pattern, i);
-      if (parsed) {
-        tokens.push(parsed.token);
-        i = parsed.next;
-        continue;
-      }
+      if (!parsed) return null;
+      tokens.push(parsed.token);
+      i = parsed.next;
+      continue;
     }
     tokens.push({ kind: "literal", char: ch });
     i += 1;
@@ -412,6 +432,12 @@ function tokenize(pattern: string): GlobToken[] {
   return tokens;
 }
 
+/**
+ * Parse a bracket expression at `start`. Returns null when it is malformed:
+ * no closing `]`, or a `[:name:]` POSIX class with no `:]` or an unknown name.
+ * git's wildmatch aborts the match in those cases, and the caller turns that
+ * into a segment that never matches.
+ */
 function parseClass(
   pattern: string,
   start: number,
@@ -438,16 +464,16 @@ function parseClass(
       i += 1;
     }
     // [[:alpha:]]: expand a POSIX class into ranges and keep the outer loop
-    // looking at the final ']' that closes the bracket expression.
+    // looking at the final ']' that closes the bracket expression. A class
+    // name git does not know is malformed, not a literal `[`.
     if (ch === "[" && pattern[i] === ":") {
       const end = pattern.indexOf(":]", i + 1);
       const posix = end === -1 ? undefined : POSIX_CLASSES[pattern.slice(i + 1, end)];
-      if (posix) {
-        ranges.push(...posix);
-        i = end + 2;
-        first = false;
-        continue;
-      }
+      if (!posix) return null;
+      ranges.push(...posix);
+      i = end + 2;
+      first = false;
+      continue;
     }
     first = false;
     const code = ch.charCodeAt(0);

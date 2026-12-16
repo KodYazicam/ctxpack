@@ -114,6 +114,10 @@ describe("mcp tools", () => {
     expect(result.hits[0]?.kind).toBe("openai-key");
   });
 
+  it("rejects text and root together at the library boundary", () => {
+    expect(() => scanSecrets({ text: "x", root: "." })).toThrow(/not both/);
+  });
+
   it("estimates text tokens", () => {
     expect(estimateTextTokens("hello world")).toBeGreaterThan(0);
     expect(estimateTextTokens("")).toBe(0);

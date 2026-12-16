@@ -139,6 +139,10 @@ export interface DiffContextInput {
   before: string;
   /** Directory or JSON pack to compare against the baseline. */
   after: string;
+  include?: string[];
+  ignore?: string[];
+  maxFileBytes?: number;
+  defaultIgnores?: boolean;
 }
 
 export interface DiffContextOutput {
@@ -147,8 +151,14 @@ export interface DiffContextOutput {
 }
 
 export function diffContext(input: DiffContextInput): DiffContextOutput {
-  const before = readSnapshot(resolve(input.before));
-  const after = readSnapshot(resolve(input.after));
+  const options = {
+    include: input.include?.filter(Boolean),
+    ignore: input.ignore?.filter(Boolean),
+    maxFileBytes: input.maxFileBytes,
+    defaultIgnores: input.defaultIgnores,
+  };
+  const before = readSnapshot(resolve(input.before), options);
+  const after = readSnapshot(resolve(input.after), options);
   const diff = diffSnapshots(before, after);
   return { diff, report: formatDiff(diff) };
 }

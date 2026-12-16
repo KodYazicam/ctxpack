@@ -167,6 +167,81 @@ export function pack(options: PackOptions): PackResult {
   };
 }
 
+export interface PackPart {
+  /** 1-based position in the series. */
+  index: number;
+  files: PackedFile[];
+  tree: string;
+  tokens: number;
+  output: string;
+}
+
+export interface SplitPackOptions {
+  root: string;
+  /** Token budget of a single part. */
+  maxTokens: number;
+  format?: OutputFormat;
+  tree?: boolean;
+}
+
+/**
+ * Split a packed file list into a series of self-contained packs, each within
+ * its own token budget. Files keep their rank order, and every part is
+ * rendered exactly like a one-shot pack (header, tree of its own files, and
+ * attribution), so each part is valid on its own in every format.
+ *
+ * A single file that cannot fit alone still gets its own part: dropping it
+ * would lose content silently, and the caller can see the overflow in
+ * `tokens`.
+ */
+export function splitPack(files: PackedFile[], options: SplitPackOptions): PackPart[] {
+  const maxTokens = options.maxTokens;
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) {
+    throw new Error("maxTokens must be a positive number");
+  }
+  const format = options.format ?? "markdown";
+  if (format !== "markdown" && format !== "xml" && format !== "json") {
+    throw new Error(`format must be markdown, xml, or json (got: ${String(format)})`);
+  }
+  const treeEnabled = options.tree !== false;
+  const renderPart = (part: PackedFile[]) =>
+    renderPack(part, treeEnabled, format, options.root);
+  const toPart = (chosen: PackedFile[]): PackPart => {
+    const rendered = renderPart(chosen);
+    return {
+      index: 0,
+      files: chosen,
+      tree: rendered.tree,
+      tokens: rendered.tokens,
+      output: rendered.output,
+    };
+  };
+
+  if (files.length === 0) return [{ ...toPart([]), index: 1 }];
+
+  const parts: PackPart[] = [];
+  let rest = files;
+  while (rest.length > 0) {
+    // Rendered tokens grow with the number of files, so the largest fitting
+    // prefix is found by binary search. At least one file is always taken.
+    let best = 1;
+    let low = 1;
+    let high = rest.length;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      if (renderPart(rest.slice(0, mid)).tokens <= maxTokens) {
+        best = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    parts.push({ ...toPart(rest.slice(0, best)), index: parts.length + 1 });
+    rest = rest.slice(best);
+  }
+  return parts;
+}
+
 export function assertRoot(root: string): void {
   let stat;
   try {

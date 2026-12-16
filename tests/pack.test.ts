@@ -5,6 +5,7 @@ import {
   writeFileSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   symlinkSync,
 } from "node:fs";
 import { EventEmitter } from "node:events";
@@ -12,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { pack } from "../src/pack.js";
+import { pack, splitPack, type PackedFile } from "../src/pack.js";
 import { estimateTokens, estimateTokensOfFiles, heuristicTokens } from "../src/tokens.js";
 import { redactSecrets, findSecrets } from "../src/secrets.js";
 import { run, trapBrokenPipe } from "../src/cli.js";
@@ -942,5 +943,185 @@ describe("pack secret accounting", () => {
     expect(result.dropped.map((file) => file.path)).toContain("big.ts");
     expect(result.secrets.map((hit) => hit.path)).toEqual(["a-small.ts"]);
     expect(result.redactedCount).toBe(1);
+  });
+});
+
+describe("splitPack", () => {
+  const entry = (path: string, content: string): PackedFile => ({
+    path,
+    tokens: estimateTokens(content),
+    size: content.length,
+    truncated: false,
+    content,
+    kept: true,
+  });
+
+  it("keeps every file once, in rank order, and each part is maximal", () => {
+    const root = fixture();
+    const packed = pack({ root, maxTokens: 1_000_000 });
+    const budget = 60;
+    const parts = splitPack(packed.files, { root, maxTokens: budget });
+
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map((part) => part.index)).toEqual(parts.map((_, index) => index + 1));
+    expect(parts.flatMap((part) => part.files.map((file) => file.path))).toEqual(
+      packed.files.map((file) => file.path),
+    );
+    for (const part of parts) {
+      expect(part.files.length).toBeGreaterThan(0);
+      expect(part.output).toContain("# Context pack");
+      for (const file of part.files) expect(part.output).toContain(`## ${file.path}`);
+      // A part with a single file may overflow; anything larger must fit.
+      if (part.files.length > 1) expect(part.tokens).toBeLessThanOrEqual(budget);
+      // Only its own files appear in its tree.
+      expect(part.tree).toBe(buildTree(part.files.map((file) => file.path)));
+    }
+    // Maximal: the next file does not fit into the previous part.
+    for (let index = 0; index + 1 < parts.length; index += 1) {
+      const combined = [...parts[index].files, parts[index + 1].files[0]];
+      expect(splitPack(combined, { root, maxTokens: budget })).toHaveLength(2);
+    }
+  });
+
+  it("emits one header-only part for an empty pack and one part for a single huge file", () => {
+    const root = "/repo";
+    const empty = splitPack([], { root, maxTokens: 10 });
+    expect(empty).toHaveLength(1);
+    expect(empty[0].files).toEqual([]);
+    expect(empty[0].output).toContain("# Context pack");
+
+    const huge = [entry("huge.ts", "export const x = 1;\n".repeat(10_000))];
+    const parts = splitPack(huge, { root, maxTokens: 10 });
+    expect(parts).toHaveLength(1);
+    expect(parts[0].files.map((file) => file.path)).toEqual(["huge.ts"]);
+    expect(parts[0].tokens).toBeGreaterThan(10);
+  });
+
+  it("renders every part as valid json and xml without a tree", () => {
+    const root = fixture();
+    const packed = pack({ root, maxTokens: 1_000_000 });
+    for (const format of ["json", "xml"] as const) {
+      const parts = splitPack(packed.files, { root, maxTokens: 60, format, tree: false });
+      expect(parts.length).toBeGreaterThan(1);
+      for (const part of parts) {
+        expect(part.tree).toBe("");
+        if (format === "json") {
+          const parsed = JSON.parse(part.output);
+          expect(parsed.files.map((file: { path: string }) => file.path)).toEqual(
+            part.files.map((file) => file.path),
+          );
+        } else {
+          expect(part.output.startsWith("<context")).toBe(true);
+          expect(part.output).not.toContain("<tree>");
+        }
+      }
+    }
+  });
+
+  it("rejects a bad budget or format", () => {
+    for (const maxTokens of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => splitPack([], { root: ".", maxTokens })).toThrow(/positive number/);
+    }
+    expect(() =>
+      splitPack([], { root: ".", maxTokens: 10, format: "yaml" as never }),
+    ).toThrow(/markdown, xml, or json/);
+  });
+});
+
+describe("split output CLI", () => {
+  function quietly<T>(fn: () => T): { value: T; errors: string } {
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    try {
+      return { value: fn(), errors: errors.join("\n") };
+    } finally {
+      console.error = origErr;
+    }
+  }
+
+  it("writes a numbered series instead of the single output", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-cli-"));
+    const out = join(dir, "ctx.md");
+    const summary = join(dir, "summary.json");
+    const { value: code, errors } = quietly(() =>
+      run([
+        root,
+        "-o",
+        out,
+        "--max-tokens",
+        "100000",
+        "--split-tokens",
+        "60",
+        "--summary",
+        summary,
+      ]),
+    );
+    expect(code).toBe(0);
+    expect(existsSync(out)).toBe(false);
+
+    const names = readdirSync(dir)
+      .filter((name) => /^ctx\.\d+\.md$/.test(name))
+      .sort((a, b) => a.localeCompare(b));
+    expect(names.length).toBeGreaterThan(1);
+    const parsed = JSON.parse(readFileSync(summary, "utf8"));
+    expect(parsed.parts.map((part: { path: string }) => part.path).sort()).toEqual(
+      names.map((name) => join(dir, name)).sort(),
+    );
+    expect(errors).toContain("split  parts=");
+  });
+
+  it("does not pack the parts of its own previous run", () => {
+    const root = fixture();
+    const out = join(root, "pack.md");
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "60"]));
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "60"]));
+    const parts = readdirSync(root).filter((name) => /^pack\.\d+\.md$/.test(name));
+    expect(parts.length).toBeGreaterThan(1);
+    for (const name of parts) {
+      expect(readFileSync(join(root, name), "utf8")).not.toContain("## pack.");
+    }
+  });
+
+  it("plans the series with --dry-run and writes nothing", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-dry-"));
+    const out = join(dir, "ctx.md");
+    const { value: code, errors } = quietly(() =>
+      run([root, "-o", out, "--split-tokens", "60", "--dry-run"]),
+    );
+    expect(code).toBe(0);
+    expect(readdirSync(dir)).toEqual([]);
+    expect(errors).toMatch(/part 1\/\d+/);
+    expect(errors).toContain("dry-run");
+  });
+
+  it("rejects a bad or unusable split budget and a summary that collides", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-bad-"));
+    const out = join(dir, "ctx.md");
+    const { value: codes } = quietly(() => [
+      run([root, "--split-tokens", "60"]),
+      run([root, "-o", out, "--split-tokens", "abc"]),
+      run([root, "-o", out, "--split-tokens", "0"]),
+      run([root, "-o", out, "--split-tokens", "60", "--summary", join(dir, "ctx.1.md")]),
+    ]);
+    expect(codes).toEqual([1, 1, 1, 1]);
+  });
+
+  it("reads splitTokens from the config file", () => {
+    const root = fixture();
+    writeFileSync(
+      join(root, "ctxpack.config.json"),
+      JSON.stringify({ out: "ctx.md", splitTokens: 60 }),
+    );
+    const { value: code } = quietly(() => run([root]));
+    expect(code).toBe(0);
+    expect(readdirSync(root).filter((name) => /^ctx\.\d+\.md$/.test(name)).length).toBeGreaterThan(
+      1,
+    );
   });
 });

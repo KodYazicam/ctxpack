@@ -189,6 +189,8 @@ describe("invokedDirectly", () => {
       expect(invokedDirectly("file:///x/cli.js")).toBe(false);
       process.argv[1] = "/nonexistent/entry.js";
       expect(invokedDirectly("file:///nonexistent/cli.js")).toBe(false);
+      // Both the real path and the URL fallback fail: give up, do not throw.
+      expect(invokedDirectly("not a url")).toBe(false);
     } finally {
       process.argv[1] = original;
     }
@@ -544,6 +546,28 @@ describe("cli", () => {
     expect(code).toBe(0);
     expect(chunks.join("")).toContain("sk-abcdefghijklmnopqrstuvwxyz1234567890ab");
     expect(errors.join("\n")).toContain("secret-like string(s) left in output");
+  });
+
+  it("prints the summary to stderr on a TTY", () => {
+    const root = fixture();
+    const errors: string[] = [];
+    const origErr = console.error;
+    const origWrite = process.stdout.write;
+    const ttyDescriptor = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    process.stdout.write = (() => true) as typeof process.stdout.write;
+    try {
+      Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+      expect(run([root, "--no-tree"])).toBe(0);
+    } finally {
+      process.stdout.write = origWrite;
+      console.error = origErr;
+      if (ttyDescriptor) Object.defineProperty(process.stdout, "isTTY", ttyDescriptor);
+      else Reflect.deleteProperty(process.stdout, "isTTY");
+    }
+    expect(errors.join("\n")).toContain("files=");
   });
 
   it("fails on secrets only when --fail-on-secrets is set", () => {

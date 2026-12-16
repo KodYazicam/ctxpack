@@ -200,6 +200,19 @@ The repository ships a composite action, so a workflow can build a context artif
     path: ctxpack.md
 ```
 
+To review only what a pull request touches, scope the pack to the diff. On a `pull_request` event, `github.base_ref` is the target branch, and the checkout must contain it (`fetch-depth: 0`):
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
+- uses: KodYazicam/ctxpack@main
+  with:
+    since: origin/${{ github.base_ref }}
+    header: "Review this diff for bugs."
+    out: review.md
+```
+
 | Input | Default | Description |
 | --- | --- | --- |
 | `path` | `.` | Directory to pack |
@@ -211,6 +224,9 @@ The repository ships a composite action, so a workflow can build a context artif
 | `max-file-bytes` | CLI default | Per-file truncation limit |
 | `split-tokens` | empty | Split the output into numbered parts of at most this many tokens |
 | `header` | empty | Text prepended to the pack, such as an instruction for the model |
+| `since` | empty | Only pack files changed since a git ref (the checkout must contain it) |
+| `changed` | `false` | Only pack files changed since `HEAD` |
+| `staged` | `false` | Only pack staged files; combine with `since` to compare the index to a ref |
 | `redact` / `tree` | `true` | Toggle redaction or the tree |
 | `fail-on-secrets` | `false` | Fail the step when a secret-like string is in the packed output |
 | `summary` | empty | Optional JSON summary path |

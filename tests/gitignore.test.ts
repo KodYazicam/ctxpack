@@ -133,7 +133,8 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("1.md", rules, false)).toBe(false);
     expect(isIgnored("x.log", rules, false)).toBe(true);
     expect(isIgnored(" .log", rules, false)).toBe(false);
-    // An unknown class keeps the literal fallback instead of throwing.
+    // An unknown POSIX class is malformed in git's wildmatch: the pattern
+    // matches nothing instead of falling back to a literal `[`.
     expect(isIgnored("x.txt", rulesFrom("[[:nope:]].txt\n"), false)).toBe(false);
   });
 
@@ -153,9 +154,11 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("b.txt", bracket, false)).toBe(false);
   });
 
-  it("handles unterminated and edge-case character classes", () => {
+  it("matches nothing for unterminated and edge-case character classes", () => {
+    // git's wildmatch aborts a malformed bracket expression, so `file[abc.txt`
+    // is not a literal pattern: it matches no path at all.
     const rules = rulesFrom("file[abc.txt\n[a-]x.txt\n");
-    expect(isIgnored("file[abc.txt", rules, false)).toBe(true);
+    expect(isIgnored("file[abc.txt", rules, false)).toBe(false);
     expect(isIgnored("filea.txt", rules, false)).toBe(false);
     expect(isIgnored("ax.txt", rules, false)).toBe(true);
     expect(isIgnored("-x.txt", rules, false)).toBe(true);
@@ -168,6 +171,21 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("a/x", rules, false)).toBe(true);
     expect(isIgnored("a/b/x", rules, false)).toBe(true);
     expect(isIgnored("a/xy", rules, false)).toBe(false);
+  });
+
+  it("strips exactly one trailing CR per line, like git", () => {
+    const crlf = rulesFrom("a.txt\r\nb.txt\r");
+    expect(isIgnored("a.txt", crlf, false)).toBe(true);
+    expect(isIgnored("b.txt", crlf, false)).toBe(true);
+    // A CR before a trailing space is not at the end of the line: the space is
+    // trimmed first, so the CR stays part of the pattern.
+    const crBeforeSpace = rulesFrom("c.txt\r \n");
+    expect(isIgnored("c.txt\r", crBeforeSpace, false)).toBe(true);
+    expect(isIgnored("c.txt", crBeforeSpace, false)).toBe(false);
+    // Two CRs at the end: only the last one is stripped.
+    const double = rulesFrom("d.txt\r\r\n");
+    expect(isIgnored("d.txt\r", double, false)).toBe(true);
+    expect(isIgnored("d.txt", double, false)).toBe(false);
   });
 
   it("strips a UTF-8 BOM from .gitignore", () => {

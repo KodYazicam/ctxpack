@@ -52,6 +52,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [What is included / skipped](#what-is-included--skipped)
 - [Gitignore, nested rules, and symlinks](#gitignore-nested-rules-and-symlinks)
 - [Packing only what changed](#packing-only-what-changed)
+- [Packing an explicit file list](#packing-an-explicit-file-list)
 - [Configuration file](#configuration-file)
 - [Comparing snapshots](#comparing-snapshots)
 - [Repository stats](#repository-stats)
@@ -151,11 +152,11 @@ The server exposes five local-only tools:
 
 | Tool | What it does |
 | --- | --- |
-| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, and `header`. |
+| `pack_context` | Packs a repository into a token-budgeted, secret-redacted context document. Accepts `root`, `maxTokens`, `format`, `redact`, `tree`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, `files`, and `header`. |
 | `estimate_tokens` | Estimates the token cost of a text string. |
-| `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. Accepts `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, and `limit`. |
+| `scan_secrets` | Scans a directory or a text string for secret-like values and returns redacted snippets. Accepts `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, `files`, and `limit`. |
 | `diff_context` | Compares two directories or JSON packs and returns added, removed, and changed files plus the token delta. Accepts `before`, `after`, `include`, `ignore`, `maxFileBytes`, and `defaultIgnores` (the filters apply to directory sides). |
-| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, and `staged`. |
+| `stats_context` | Summarizes what a pack would contain without rendering it: files, bytes, tokens, secret-like hits, a per-extension breakdown, and the largest files. Accepts `root`, `top`, `include`, `ignore`, `maxFileBytes`, `defaultIgnores`, `since`, `staged`, and `files`. |
 
 `defaultIgnores` only controls the noise list; secret files are always skipped, and no MCP tool has a bypass.
 
@@ -223,6 +224,7 @@ To review only what a pull request touches, scope the pack to the diff. On a `pu
 | `format` | `markdown` | `markdown`, `xml`, or `json` |
 | `include` / `ignore` | empty | Comma- or newline-separated globs |
 | `ignore-file` | empty | Comma- or newline-separated ignore files |
+| `files-from` | empty | Comma- or newline-separated path-list files; only pack the paths they list |
 | `max-file-bytes` | CLI default | Per-file truncation limit |
 | `split-tokens` | empty | Split the output into numbered parts of at most this many tokens |
 | `header` | empty | Text prepended to the pack, such as an instruction for the model |
@@ -264,6 +266,7 @@ ctxpack secrets [dir] [options]
       --ignore <glob>      Extra ignore glob (repeatable)
       --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --include <glob>     Only include matching paths (repeatable)
+      --files-from <file> Only pack paths listed in a file (repeatable; - is stdin)
       --no-default-ignores Disable built-in ignores (dist/, lockfiles, …)
       --default-ignores    Re-enable built-in ignores (default)
       --allow-secret-files Pack .env and key files too (bypasses the
@@ -341,6 +344,26 @@ ctxpack . --staged --format json
 
 `--since <ref>` compares the working tree to any git ref and includes untracked, non-ignored files (new files matter most in a review). `--changed` is shorthand for `--since HEAD`. `--staged` compares the index instead, and can be combined with `--since` to compare the index to a ref. The diff is scoped to the packed directory, so packing one app inside a monorepo works. Ignore rules still apply, and `--include` / `--ignore` compose with the changed set. This shells out to the `git` binary; a root outside a repository or an unknown ref exits `1` with a clear message.
 
+## Packing an explicit file list
+
+`--files-from <file>` packs only the paths listed in a file, for when another tool decides the file set (a pull request, a review bot, `find`, a spreadsheet export):
+
+```bash
+# a PR file list, from git or the GitHub API
+git diff --name-only origin/main... > pr-files.txt
+ctxpack . --files-from pr-files.txt -o review.md
+
+# NUL-separated names survive spaces and newlines
+git ls-files -z | ctxpack . --files-from -
+
+# repeatable, merged without duplicates
+ctxpack . --files-from src.txt --files-from docs.txt
+```
+
+One path per line, relative to the packed directory and using `/` separators. A UTF-8 BOM, CRLF line endings, and blank lines are handled; `#` is an ordinary file-name character, not a comment, and spaces are not trimmed. NUL-separated input (`git ls-files -z`) is detected automatically, so a file name may contain a newline. `-` reads stdin and can be used once.
+
+The list narrows, it does not force: `.gitignore` and the built-in ignores still apply, `--include` / `--ignore` compose with it, and a path that is binary or outside the walked tree contributes nothing. Combine with `--no-default-ignores` to reach a generated file. `--since` / `--changed` / `--staged` intersect with the list, so `ctxpack . --since main --files-from pr-files.txt` is exactly the review files that also changed. An empty list keeps nothing (it is an explicit filter, not "no filter"), and a list file that cannot be read is an error. `ctxpack stats` and `ctxpack secrets` accept the flag too.
+
 ## Configuration file
 
 Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automatically:
@@ -355,15 +378,17 @@ Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automa
   "include": ["src/**", "README.md"],
   "ignore": ["**/*.test.ts"],
   "ignoreFiles": [".ctxignore"],
+  "filesFrom": ["review-files.txt"],
   "maxFileBytes": 100000
 }
 ```
 
-Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `ignoreFiles`, `maxFileBytes`, `splitTokens`, `header`. `$schema` is accepted too: it is not an option, only an editor hint.
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `ignoreFiles`, `filesFrom`, `maxFileBytes`, `splitTokens`, `header`. `$schema` is accepted too: it is not an option, only an editor hint.
 
 - CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
 - `out` and `summary` from the config are resolved relative to the config file, not the current directory.
 - `ignoreFiles` lists extra ignore files, resolved relative to the config file. Their lines follow the same rules as `.gitignore` (comments, blanks, negations, escapes) and are applied before `--ignore` globs, so `--ignore` keeps the last word. A file that cannot be read is an error, never a silent skip.
+- `filesFrom` lists path-list files, resolved relative to the config file; entries inside them are relative to the packed root. They are merged with `--files-from` (config first) exactly like `ignoreFiles` merges with `--ignore-file`. The `-` stdin form is CLI-only: a config entry is always a file path.
 - Use `--config <file>` for a different file, or `--no-config` to ignore it.
 - The file is validated: unknown keys, wrong types, invalid JSON, or bad values exit `1` with the file name in the message. Editors can validate it against [`ctxpack.schema.json`](./ctxpack.schema.json), which is also published with the package.
 
@@ -542,6 +567,8 @@ result.redactedCount;
 | `findSecrets(text)` / `redactSecrets(text)` | Secret scan |
 | `walkFiles(options)` | Gitignore-aware walker |
 | `changedFiles(options)` | Paths changed since a git ref (for `onlyPaths`) |
+| `readPathLists(paths)` / `parsePathList(text)` | Read exact-path lists (the `--files-from` format) |
+| `combinePathFilters(gitPaths, listedPaths)` | Intersect two exact-path filters |
 | `readSnapshot(path)` | Directory or JSON pack → snapshot |
 | `diffSnapshots(before, after)` | Classify added, removed, changed, and unchanged files |
 | `formatDiff(diff)` | Human-readable diff report |

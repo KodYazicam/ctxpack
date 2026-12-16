@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/KodYazicam/ctxpack/main/ctxpack.schema.json",
   "title": "ctxpack configuration",
-  "description": "Options for ctxpack.config.json. CLI flags override these values; include, ignore, and ignoreFiles are concatenated with the CLI.",
+  "description": "Options for ctxpack.config.json. CLI flags override these values; include, ignore, ignoreFiles, and filesFrom are concatenated with the CLI.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -59,6 +59,11 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
       "description": "Files of extra ignore globs, resolved relative to this config file."
+    },
+    "filesFrom": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Path-list files of exact relative paths to keep, resolved relative to this config file."
     },
     "maxFileBytes": {
       "type": "integer",

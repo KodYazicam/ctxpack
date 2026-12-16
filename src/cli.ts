@@ -9,6 +9,7 @@ import { collectStats, formatStats } from "./stats.js";
 import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
 import { formatSarif } from "./sarif.js";
 import { splitIgnoreLines } from "./gitignore.js";
+import { combinePathFilters, readPathLists } from "./pathlist.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -59,6 +60,8 @@ Options:
       --no-tree            Skip the repository tree section
       --ignore <glob>      Extra ignore glob (repeatable)
       --ignore-file <file> Read extra ignore globs from a file (repeatable)
+      --files-from <file>  Only pack the exact relative paths listed in a file
+                           (repeatable; "-" reads stdin; NUL-separated detected)
       --include <glob>     Only include matching paths (repeatable; ! excludes)
       --no-default-ignores Disable built-in ignores (dist/, lockfiles, …)
       --default-ignores    Re-enable built-in ignores (default)
@@ -190,6 +193,8 @@ Options:
       --json               Print the structured RepoStats object
       --top <n>            Entries in the largest-file list (default: 10)
       --include <glob>     Only scan matching paths (repeatable; ! excludes)
+      --files-from <file>  Only scan the exact relative paths listed in a file
+                           (repeatable; "-" reads stdin; NUL-separated detected)
       --ignore <glob>      Extra ignore glob (repeatable)
       --ignore-file <file> Read extra ignore globs from a file (repeatable)
       --max-file-bytes <n> Truncate files larger than n bytes
@@ -228,6 +233,8 @@ Options:
       --include <glob>     Only scan matching paths (repeatable; ! excludes)
       --ignore <glob>      Extra ignore glob (repeatable)
       --ignore-file <file> Read extra ignore globs from a file (repeatable)
+      --files-from <file>  Only scan the exact relative paths listed in a file
+                           (repeatable; "-" reads stdin; NUL-separated detected)
       --max-file-bytes <n> Truncate files larger than n bytes
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
@@ -258,6 +265,8 @@ interface Args {
   ignore: string[];
   ignoreFiles: string[];
   include: string[];
+  /** Path-list files; `-` reads stdin. */
+  filesFrom: string[];
   defaultIgnores?: boolean;
   allowSecretFiles?: boolean;
   maxFileBytes?: number;
@@ -281,6 +290,7 @@ function parseArgs(argv: string[]): Args {
     ignore: [],
     ignoreFiles: [],
     include: [],
+    filesFrom: [],
     noConfig: false,
     changed: false,
     staged: false,
@@ -298,7 +308,7 @@ function parseArgs(argv: string[]): Args {
     args.root = token;
     rootSet = true;
   };
-  const value = (flag: string): string => {
+  const value = (flag: string, allowDash = false): string => {
     if (inline !== undefined) {
       const current = inline;
       inline = undefined;
@@ -309,7 +319,8 @@ function parseArgs(argv: string[]): Args {
     // A flag-like token is almost always a forgotten value, not a path. It
     // used to be consumed silently (`-o --dry-run` wrote a file named
     // "--dry-run"). Use --flag=value or `--` for a real path starting with -.
-    if (next === undefined || next === "" || next.startsWith("-")) {
+    // `-` is the one exception: it means stdin for --files-from.
+    if (next === undefined || next === "" || (next.startsWith("-") && !(allowDash && next === "-"))) {
       throw new Error(`${flag} requires a value`);
     }
     return next;
@@ -385,6 +396,9 @@ function parseArgs(argv: string[]): Args {
         break;
       case "--include":
         args.include.push(value(token));
+        break;
+      case "--files-from":
+        args.filesFrom.push(value(token, true));
         break;
       case "--no-default-ignores":
         args.defaultIgnores = false;
@@ -550,6 +564,7 @@ function runStats(argv: string[]): number {
   const include: string[] = [];
   const ignore: string[] = [];
   const ignoreFiles: string[] = [];
+  const filesFrom: string[] = [];
   let json = false;
   let top: number | undefined;
   let root = ".";
@@ -563,13 +578,13 @@ function runStats(argv: string[]): number {
   let since: string | undefined;
   let staged = false;
 
-  const take = (flag: string, inline: string | undefined): string => {
+  const take = (flag: string, inline: string | undefined, allowDash = false): string => {
     if (inline !== undefined) {
       if (inline === "") throw new Error(`${flag} requires a value`);
       return inline;
     }
     const next = rest.shift();
-    if (next === undefined || next === "" || next.startsWith("-")) {
+    if (next === undefined || next === "" || (next.startsWith("-") && !(allowDash && next === "-"))) {
       throw new Error(`${flag} requires a value`);
     }
     return next;
@@ -610,6 +625,10 @@ function runStats(argv: string[]): number {
         case "--include":
           takesValue = true;
           include.push(take(token, inline));
+          break;
+        case "--files-from":
+          takesValue = true;
+          filesFrom.push(take(token, inline, true));
           break;
         case "--ignore":
           takesValue = true;
@@ -687,6 +706,13 @@ function runStats(argv: string[]): number {
     console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+  let listedPaths: string[] | undefined;
+  try {
+    listedPaths = readFilesFrom(config, resolvedConfig, resolved, filesFrom);
+  } catch (error) {
+    console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
 
   if (changed && since !== undefined) {
     console.error("--changed and --since are mutually exclusive");
@@ -706,6 +732,9 @@ function runStats(argv: string[]): number {
       return 1;
     }
   }
+  // Both sources narrow each other: --since main --files-from list.txt packs
+  // the listed files that also changed.
+  onlyPaths = combinePathFilters(onlyPaths, listedPaths);
 
   try {
     if (allowSecretFiles) warnSecretFiles();
@@ -752,6 +781,7 @@ function runSecrets(argv: string[]): number {
   const include: string[] = [];
   const ignore: string[] = [];
   const ignoreFiles: string[] = [];
+  const filesFrom: string[] = [];
   let json = false;
   let sarif = false;
   let failOnSecrets = false;
@@ -767,13 +797,13 @@ function runSecrets(argv: string[]): number {
   let since: string | undefined;
   let staged = false;
 
-  const take = (flag: string, inline: string | undefined): string => {
+  const take = (flag: string, inline: string | undefined, allowDash = false): string => {
     if (inline !== undefined) {
       if (inline === "") throw new Error(`${flag} requires a value`);
       return inline;
     }
     const next = rest.shift();
-    if (next === undefined || next === "" || next.startsWith("-")) {
+    if (next === undefined || next === "" || (next.startsWith("-") && !(allowDash && next === "-"))) {
       throw new Error(`${flag} requires a value`);
     }
     return next;
@@ -817,6 +847,10 @@ function runSecrets(argv: string[]): number {
         case "--include":
           takesValue = true;
           include.push(take(token, inline));
+          break;
+        case "--files-from":
+          takesValue = true;
+          filesFrom.push(take(token, inline, true));
           break;
         case "--ignore":
           takesValue = true;
@@ -915,6 +949,13 @@ function runSecrets(argv: string[]): number {
     console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+  let listedPaths: string[] | undefined;
+  try {
+    listedPaths = readFilesFrom(config, resolvedConfig, resolved, filesFrom);
+  } catch (error) {
+    console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
 
   const ref = changed ? "HEAD" : since;
   try {
@@ -928,6 +969,7 @@ function runSecrets(argv: string[]): number {
       allowSecretFiles,
       since: ref,
       staged,
+      files: listedPaths,
       limit,
     });
     const text = sarif
@@ -1022,6 +1064,13 @@ export function run(argv: string[]): number {
     console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+  let listedPaths: string[] | undefined;
+  try {
+    listedPaths = readFilesFrom(config, configPath, root, args.filesFrom);
+  } catch (error) {
+    console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
   const include = [...(config?.include ?? []), ...args.include].filter(Boolean);
   const ignore = [...ignoreFilePatterns, ...(config?.ignore ?? []), ...args.ignore].filter(Boolean);
 
@@ -1073,6 +1122,12 @@ export function run(argv: string[]): number {
       const scope = ref ? ` vs ${ref}` : "";
       console.error(`changed ${onlyPaths.length} file(s)${scope}${args.staged ? " (staged)" : ""}`);
     }
+  }
+  // Both sources narrow each other: --since main --files-from list.txt packs
+  // the listed files that also changed.
+  onlyPaths = combinePathFilters(onlyPaths, listedPaths);
+  if (args.verbose && listedPaths !== undefined) {
+    console.error(`files-from ${listedPaths.length} path(s)`);
   }
 
   let result: ReturnType<typeof pack>;
@@ -1251,6 +1306,28 @@ function readIgnoreFiles(paths: string[]): string[] {
     patterns.push(...splitIgnoreLines(text));
   }
   return patterns;
+}
+
+/**
+ * Exact paths from `--files-from` and config `filesFrom`, merged in order.
+ * Config entries resolve relative to the config file (like `ignoreFiles` and
+ * `out`); CLI entries resolve relative to the process cwd. `-` means stdin and
+ * only the CLI can name it: a config entry is always a file path. Returns
+ * `undefined` when no list was requested, because an empty list is a real
+ * filter that keeps nothing.
+ */
+function readFilesFrom(
+  config: CtxpackConfig | undefined,
+  configPath: string | undefined,
+  root: string,
+  filesFrom: string[],
+): string[] | undefined {
+  const configDir = configPath ? dirname(configPath) : root;
+  const paths = [
+    ...(config?.filesFrom ?? []).map((path) => resolve(configDir, path)),
+    ...filesFrom,
+  ];
+  return paths.length ? readPathLists(paths) : undefined;
 }
 
 /** `context.md` -> `context.3.md`; a file without an extension -> `context.3`. */

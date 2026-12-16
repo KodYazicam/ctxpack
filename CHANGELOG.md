@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--files-from <file>` (config `filesFrom`, GitHub Action `files-from`, MCP
+  `files` on `pack_context`, `scan_secrets`, and `stats_context`, library
+  `readPathLists()`) packs only the paths listed in a file: one per line, or
+  NUL-separated like `git ls-files -z`, with `-` reading stdin once. Entries
+  are relative to the packed root; a BOM, CRLF, and blank lines are handled,
+  and spaces or `#` are literal file-name characters. The list narrows rather
+  than forces (ignore rules and `--include` still apply), intersects with
+  `--since` / `--changed` / `--staged`, and an empty list keeps nothing. It is
+  available on `ctxpack`, `ctxpack stats`, and `ctxpack secrets`.
 - `--allow-secret-files` is the CLI-only escape hatch for the secret-file
   denylist. It warns on stderr; the MCP server, the GitHub Action, and the
   config file have no equivalent.

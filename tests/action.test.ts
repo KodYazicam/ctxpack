@@ -66,6 +66,7 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     INPUT_INCLUDE: "",
     INPUT_IGNORE: "",
     INPUT_IGNORE_FILE: "",
+    INPUT_FILES_FROM: "",
     INPUT_MAX_FILE_BYTES: "",
     INPUT_SPLIT_TOKENS: "",
     INPUT_HEADER: "",
@@ -228,5 +229,14 @@ describe("composite action", () => {
     expect(args.filter((arg) => arg === "--ignore-file")).toHaveLength(2);
     expect(args).toContain(".ctxignore");
     expect(args).toContain("rules/extra.ignore");
+  });
+
+  it("passes --files-from entries", () => {
+    const run = runAction({ INPUT_FILES_FROM: "pr-files.txt, generated/list.txt" });
+    expect(run.status).toBe(0);
+    const args = run.args as string[];
+    expect(args.filter((arg) => arg === "--files-from")).toHaveLength(2);
+    expect(args).toContain("pr-files.txt");
+    expect(args).toContain("generated/list.txt");
   });
 });

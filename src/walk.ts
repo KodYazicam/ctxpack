@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join, extname, resolve, sep, basename, dirname } from "node:path";
 import { compareCodeUnits } from "./order.js";
+import { normalizeListedPath } from "./pathlist.js";
 import {
   compileIgnorePatterns,
   defaultIgnoreRules,
@@ -152,13 +153,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     skipPaths: new Set((options.skipPaths ?? []).map((path) => resolve(path))),
     skipRealPaths: new Set((options.skipPaths ?? []).map(canonicalPath)),
     onlyPaths: options.onlyPaths
-      ? new Set(
-          options.onlyPaths.map((path) =>
-            // Normalize the platform separator only: a backslash is a separator
-            // on Windows but an ordinary filename character on POSIX.
-            path.split(sep).join("/").replace(/^\.\//, ""),
-          ),
-        )
+      ? new Set(options.onlyPaths.map(normalizeListedPath))
       : undefined,
     files: [],
     seen: new Set(),

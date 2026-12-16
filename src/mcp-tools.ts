@@ -7,6 +7,7 @@ import { diffSnapshots, formatDiff, readSnapshot, type SnapshotDiff } from "./di
 import { collectStats, type RepoStats } from "./stats.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
+import { combinePathFilters } from "./pathlist.js";
 
 export interface PackContextInput {
   root?: string;
@@ -23,6 +24,8 @@ export interface PackContextInput {
   since?: string;
   /** Compare the index instead of the working tree. */
   staged?: boolean;
+  /** Keep only these exact paths (relative to root); composes with since/staged. */
+  files?: string[];
   /** Text prepended to the pack (an instruction or note for the model). */
   header?: string;
 }
@@ -57,6 +60,8 @@ export interface ScanSecretsInput {
   since?: string;
   /** Compare the index instead of the working tree. */
   staged?: boolean;
+  /** Keep only these exact paths (relative to root); composes with since/staged. */
+  files?: string[];
   limit?: number;
 }
 
@@ -78,10 +83,12 @@ const DEFAULT_MAX_SECRETS = 500;
 export function packContext(input: PackContextInput = {}): PackContextOutput {
   const root = resolve(input.root ?? process.cwd());
   const format = input.format ?? "markdown";
-  const onlyPaths =
+  const onlyPaths = combinePathFilters(
     input.since !== undefined || input.staged
       ? changedFiles({ root, ref: input.since, staged: input.staged })
-      : undefined;
+      : undefined,
+    input.files?.filter(Boolean),
+  );
   const result = pack({
     root,
     maxTokens: input.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -128,10 +135,12 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
 
   const root = resolve(input.root ?? process.cwd());
   assertRoot(root);
-  const onlyPaths =
+  const onlyPaths = combinePathFilters(
     input.since !== undefined || input.staged
       ? changedFiles({ root, ref: input.since, staged: input.staged })
-      : undefined;
+      : undefined,
+    input.files?.filter(Boolean),
+  );
   const entries = filterSecretFiles(
     walkFiles({
       root,
@@ -204,6 +213,8 @@ export interface StatsContextInput {
   since?: string;
   /** Compare the index instead of the working tree. */
   staged?: boolean;
+  /** Keep only these exact paths (relative to root); composes with since/staged. */
+  files?: string[];
 }
 
 /**
@@ -213,10 +224,12 @@ export interface StatsContextInput {
  */
 export function statsContext(input: StatsContextInput = {}): RepoStats {
   const root = resolve(input.root ?? process.cwd());
-  const onlyPaths =
+  const onlyPaths = combinePathFilters(
     input.since !== undefined || input.staged
       ? changedFiles({ root, ref: input.since, staged: input.staged })
-      : undefined;
+      : undefined,
+    input.files?.filter(Boolean),
+  );
   return collectStats({
     root,
     top: input.top,

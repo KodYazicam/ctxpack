@@ -16,6 +16,8 @@ export interface PackContextInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
+  /** Apply the built-in noise ignores. Defaults to true. */
+  defaultIgnores?: boolean;
   /** Only pack files changed since this git ref. */
   since?: string;
   /** Compare the index instead of the working tree. */
@@ -85,6 +87,7 @@ export function packContext(input: PackContextInput = {}): PackContextOutput {
     include: input.include?.filter(Boolean),
     onlyPaths,
     maxFileBytes: input.maxFileBytes,
+    defaultIgnores: input.defaultIgnores,
   });
   return { root, format, result };
 }
@@ -185,6 +188,8 @@ export interface StatsContextInput {
   include?: string[];
   ignore?: string[];
   maxFileBytes?: number;
+  /** Apply the built-in noise ignores. Defaults to true. */
+  defaultIgnores?: boolean;
   /** Only scan files changed since this git ref. */
   since?: string;
   /** Compare the index instead of the working tree. */
@@ -208,6 +213,7 @@ export function statsContext(input: StatsContextInput = {}): RepoStats {
     include: input.include?.filter(Boolean),
     ignore: input.ignore?.filter(Boolean),
     maxFileBytes: input.maxFileBytes,
+    defaultIgnores: input.defaultIgnores,
     onlyPaths,
   });
 }

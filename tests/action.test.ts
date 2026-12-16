@@ -118,6 +118,14 @@ describe("composite action", () => {
     expect(run.args).toContain("--fail-on-secrets");
   });
 
+  it("treats an empty boolean input as its documented default", () => {
+    const run = runAction({ INPUT_REDACT: "", INPUT_TREE: "", INPUT_FAIL_ON_SECRETS: "" });
+    expect(run.status).toBe(0);
+    expect(run.args).not.toContain("--no-redact");
+    expect(run.args).not.toContain("--no-tree");
+    expect(run.args).not.toContain("--fail-on-secrets");
+  });
+
   it("fails the step on an invalid boolean instead of continuing", () => {
     for (const [key, value] of [
       ["INPUT_REDACT", "yes"],

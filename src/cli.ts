@@ -132,6 +132,8 @@ Output:
   (a file is changed when its packed content differs). --json prints the
   structured result instead.
 
+Use -- before a path that starts with -.
+
 Exit codes: 0 when the comparison succeeded, even when files differ;
 1 for bad arguments or unreadable inputs.
 `.trim();
@@ -340,19 +342,27 @@ function parseArgs(argv: string[]): Args {
 function runDiff(argv: string[]): number {
   let json = false;
   const paths: string[] = [];
+  let positionalOnly = false;
   for (const token of argv) {
-    if (token === "-h" || token === "--help") {
-      console.log(diffHelp());
-      return 0;
+    if (!positionalOnly) {
+      if (token === "--") {
+        positionalOnly = true;
+        continue;
+      }
+      if (token === "-h" || token === "--help") {
+        console.log(diffHelp());
+        return 0;
+      }
+      if (token === "--json") {
+        json = true;
+        continue;
+      }
+      if (token.startsWith("-")) {
+        console.error(`Unknown option: ${token}`);
+        return 1;
+      }
     }
-    if (token === "--json") {
-      json = true;
-    } else if (token.startsWith("-")) {
-      console.error(`Unknown option: ${token}`);
-      return 1;
-    } else {
-      paths.push(token);
-    }
+    paths.push(token);
   }
   if (paths.length !== 2) {
     console.error("diff requires exactly two paths: ctxpack diff <before> <after>");

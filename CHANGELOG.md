@@ -9,15 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `--files-from <file>` (config `filesFrom`, GitHub Action `files-from`, MCP
-  `files` on `pack_context`, `scan_secrets`, and `stats_context`, library
-  `readPathLists()`) packs only the paths listed in a file: one per line, or
-  NUL-separated like `git ls-files -z`, with `-` reading stdin once. Entries
-  are relative to the packed root; a BOM, CRLF, and blank lines are handled,
-  and spaces or `#` are literal file-name characters. The list narrows rather
-  than forces (ignore rules and `--include` still apply), intersects with
-  `--since` / `--changed` / `--staged`, and an empty list keeps nothing. It is
-  available on `ctxpack`, `ctxpack stats`, and `ctxpack secrets`.
 - `--allow-secret-files` is the CLI-only escape hatch for the secret-file
   denylist. It warns on stderr; the MCP server, the GitHub Action, and the
   config file have no equivalent.
@@ -45,6 +36,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.example`/`.sample`/`.template`), `*.pem`, `*.key`, `*.p12`, `id_rsa*`,
   `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`, and `credentials.json` on
   every surface.
+
+## [1.5.0] - 2026-12-16
+
+A new path-list input lets another tool decide the file set, on every
+surface: CLI, config, GitHub Action, MCP, and the library.
+
+### Added
+
+- `--files-from <file>` (config `filesFrom`, GitHub Action `files-from`, MCP
+  `files` on `pack_context`, `scan_secrets`, and `stats_context`, library
+  `readPathLists()`) packs only the paths listed in a file: one per line, or
+  NUL-separated like `git ls-files -z`, with `-` reading stdin once. Entries
+  are relative to the packed root; a BOM, CRLF, and blank lines are handled,
+  and spaces or `#` are literal file-name characters. The list narrows rather
+  than forces (ignore rules and `--include` still apply), intersects with
+  `--since` / `--changed` / `--staged`, and an empty list keeps nothing. It is
+  available on `ctxpack`, `ctxpack stats`, and `ctxpack secrets`.
+  ([#156](https://github.com/KodYazicam/ctxpack/pull/156))
+
+### Pull requests
+
+- [#156 - feat(cli): --files-from, config filesFrom, and MCP files](https://github.com/KodYazicam/ctxpack/pull/156)
+
+**Full changelog:** [v1.4.0...v1.5.0](https://github.com/KodYazicam/ctxpack/compare/v1.4.0...v1.5.0)
 
 ## [1.4.0] - 2026-12-16
 

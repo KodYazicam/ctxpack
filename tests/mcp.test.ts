@@ -204,6 +204,17 @@ describe("mcp tools", () => {
     expect(scanSecrets({ root, include: ["dist/**"], defaultIgnores: false }).count).toBeGreaterThan(0);
   });
 
+  it("keeps only exact paths, and an empty list keeps nothing", () => {
+    const root = fixture();
+    expect(packContext({ root, files: ["README.md"] }).result.files.map((file) => file.path)).toEqual([
+      "README.md",
+    ]);
+    expect(packContext({ root, files: [] }).result.files).toEqual([]);
+    expect(statsContext({ root, files: ["src/config.ts"] }).files).toBe(1);
+    expect(scanSecrets({ root, files: ["README.md"] }).count).toBe(0);
+    expect(scanSecrets({ root, files: ["src/config.ts"] }).count).toBeGreaterThan(0);
+  });
+
   it("diffs two snapshots", () => {
     const before = fixture();
     const after = mkdtempSync(join(tmpdir(), "ctxpack-mcp-after-"));
@@ -281,6 +292,24 @@ describe("mcp protocol", () => {
       expect(result.content[0]?.text).toContain("TASK: wire header");
       expect(result.content[0]?.text).toContain("# Context pack");
       expect(result.content[0]?.text).not.toContain("AKIAIOSFODNN7EXAMPLE");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("filters by exact paths over the wire", async () => {
+    const client = await connect();
+    try {
+      const root = fixture();
+      const packed = await client.request("tools/call", {
+        name: "pack_context",
+        arguments: { root, files: ["src/config.ts"], maxTokens: 2_000 },
+      });
+      const result = packed.result as ToolCallResult;
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent?.files).toBe(1);
+      expect(result.content[0]?.text).toContain("src/config.ts");
+      expect(result.content[0]?.text).not.toContain("README.md");
     } finally {
       await client.close();
     }

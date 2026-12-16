@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/KodYazicam/ctxpack/main/ctxpack.schema.json",
+  "title": "ctxpack configuration",
+  "description": "Options for ctxpack.config.json. CLI flags override these values; include, ignore, and ignoreFiles are concatenated with the CLI.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "URL of this schema, for editor validation. Not an option."
+    },
+    "maxTokens": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Token budget for the rendered output."
+    },
+    "format": {
+      "enum": ["markdown", "xml", "json"],
+      "description": "Output format."
+    },
+    "out": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Output file, resolved relative to this config file."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "JSON stats summary file, resolved relative to this config file."
+    },
+    "tree": {
+      "type": "boolean",
+      "description": "Include the repository tree."
+    },
+    "redact": {
+      "type": "boolean",
+      "description": "Redact secret-like strings."
+    },
+    "failOnSecrets": {
+      "type": "boolean",
+      "description": "Exit 1 when a secret-like string is in the output."
+    },
+    "defaultIgnores": {
+      "type": "boolean",
+      "description": "Apply the built-in noise ignores."
+    },
+    "include": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Only include matching paths; gitignore semantics, ! excludes."
+    },
+    "ignore": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Extra ignore globs; applied after nested .gitignore rules."
+    },
+    "ignoreFiles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Files of extra ignore globs, resolved relative to this config file."
+    },
+    "maxFileBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Truncate files larger than this many bytes."
+    },
+    "splitTokens": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Write numbered parts of at most this many tokens (requires out)."
+    }
+  }
+}

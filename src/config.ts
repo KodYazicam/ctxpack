@@ -17,11 +17,15 @@ export interface CtxpackConfig {
   maxFileBytes?: number;
   /** Split the output into numbered parts of at most this many tokens. */
   splitTokens?: number;
+  /** Extra ignore files, resolved relative to the config file. */
+  ignoreFiles?: string[];
 }
 
 export const CONFIG_FILE = "ctxpack.config.json";
 
-const KEYS = new Set([
+/** Every key accepted in a config file; ctxpack.schema.json mirrors this. */
+export const CONFIG_KEYS = [
+  "$schema",
   "maxTokens",
   "format",
   "out",
@@ -32,9 +36,12 @@ const KEYS = new Set([
   "defaultIgnores",
   "include",
   "ignore",
+  "ignoreFiles",
   "maxFileBytes",
   "splitTokens",
-]);
+] as const;
+
+const KEYS = new Set<string>(CONFIG_KEYS);
 
 const FORMATS = new Set(["markdown", "xml", "json"]);
 
@@ -70,6 +77,12 @@ export function loadConfig(path: string): CtxpackConfig {
   for (const [key, value] of Object.entries(parsed)) {
     if (!KEYS.has(key)) throw new Error(`${path}: unknown option "${key}"`);
     switch (key) {
+      case "$schema":
+        // Editors use it to validate this file; it is not an option.
+        if (typeof value !== "string" || value === "") {
+          throw new Error(`${path}: $schema must be a non-empty string`);
+        }
+        break;
       case "maxTokens":
         if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
           throw new Error(`${path}: maxTokens must be a positive number`);
@@ -112,6 +125,7 @@ export function loadConfig(path: string): CtxpackConfig {
         break;
       case "include":
       case "ignore":
+      case "ignoreFiles":
         if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item === "")) {
           throw new Error(`${path}: ${key} must be an array of non-empty strings`);
         }

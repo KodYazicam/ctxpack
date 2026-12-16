@@ -47,6 +47,7 @@
   "files": [
     "dist",
     "assets/banner.svg",
+    "ctxpack.schema.json",
     "LICENSE",
     "README.md",
     "SECURITY.md",

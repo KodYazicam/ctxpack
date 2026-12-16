@@ -28,6 +28,26 @@ describe("walkFiles symlinks", () => {
     expect(walkFiles({ root }).map((file) => file.path)).toEqual(["a.txt"]);
   });
 
+  it("skips its own output even when it is reached through a symlink", () => {
+    const root = temp("ctxpack-skip-link-");
+    mkdirSync(join(root, "sub"));
+    writeFileSync(join(root, "sub", "data.ts"), "export const a = 1;\n");
+    writeFileSync(join(root, "sub", "out.md"), "# previous pack\n");
+    symlinkSync("sub", join(root, "link"));
+
+    // The walker reports the real path (sub/out.md); the output was named
+    // through the link. Both spellings must be the same file.
+    expect(
+      walkFiles({ root, skipPaths: [join(root, "link", "out.md")] }).map((file) => file.path),
+    ).toEqual(["sub/data.ts"]);
+
+    // And the reverse: the output is the real path, an alias points at it.
+    symlinkSync(join("sub", "out.md"), join(root, "alias.md"));
+    expect(
+      walkFiles({ root, skipPaths: [join(root, "sub", "out.md")] }).map((file) => file.path),
+    ).toEqual(["sub/data.ts"]);
+  });
+
   it("keeps a file symlink that stays inside the root", () => {
     const root = temp("ctxpack-root-");
     writeFileSync(join(root, "real.txt"), "inside\n");

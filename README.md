@@ -56,6 +56,7 @@ import { pack } from "@kodyazicam/ctxpack";
 - [Comparing snapshots](#comparing-snapshots)
 - [Repository stats](#repository-stats)
 - [Token budget](#token-budget)
+- [Splitting a large pack](#splitting-a-large-pack)
 - [Secret redaction](#secret-redaction)
 - [Markdown fences](#markdown-fences)
 - [Output formats](#output-formats)
@@ -207,6 +208,7 @@ The repository ships a composite action, so a workflow can build a context artif
 | `format` | `markdown` | `markdown`, `xml`, or `json` |
 | `include` / `ignore` | empty | Comma- or newline-separated globs |
 | `max-file-bytes` | CLI default | Per-file truncation limit |
+| `split-tokens` | empty | Split the output into numbered parts of at most this many tokens |
 | `redact` / `tree` | `true` | Toggle redaction or the tree |
 | `fail-on-secrets` | `false` | Fail the step when a secret-like string is in the packed output |
 | `summary` | empty | Optional JSON summary path |
@@ -242,6 +244,7 @@ ctxpack secrets [dir] [options]
       --no-default-ignores Disable built-in ignores (dist/, lockfiles, .env, …)
       --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
+      --split-tokens <n>   Write out.1, out.2, … each at most n tokens (needs --out)
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
@@ -328,7 +331,7 @@ Commit `ctxpack.config.json` to the root you pack and the CLI picks it up automa
 }
 ```
 
-Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `maxFileBytes`.
+Supported keys: `maxTokens`, `format`, `out`, `summary`, `tree`, `redact`, `failOnSecrets`, `defaultIgnores`, `include`, `ignore`, `maxFileBytes`, `splitTokens`.
 
 - CLI flags win over config values; `include` and `ignore` arrays are concatenated (config first).
 - `out` and `summary` from the config are resolved relative to the config file, not the current directory.
@@ -386,6 +389,16 @@ Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / 
 A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`. Use `--max-file-bytes <n>` to change the limit; truncation never splits a multi-byte UTF-8 character.
 
 `--dry-run` writes nothing at all: no output file, and no `--summary` file either.
+
+## Splitting a large pack
+
+A model window is smaller than a big repository, so a pack can be written as a series instead of one file:
+
+```bash
+ctxpack . --max-tokens 400000 --split-tokens 60000 -o context.md
+```
+
+`--out` names the series: this writes `context.1.md`, `context.2.md`, … and no `context.md`. Every part is a complete pack (header, tree of its own files, attribution) within its own `--split-tokens` budget, in every format, so each one can be pasted on its own. `--max-tokens` still caps the whole pack, files keep their rank order, and a single file larger than the part budget gets a part to itself instead of being dropped. The JSON `--summary` lists the parts under `parts`, `--dry-run` prints the plan, and parts from a previous run are never packed into the next one.
 
 ## Secret redaction
 

@@ -8,6 +8,7 @@ import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
 import { collectStats, formatStats } from "./stats.js";
 import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
 import { formatSarif } from "./sarif.js";
+import { splitIgnoreLines } from "./gitignore.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -63,6 +64,7 @@ Options:
       --default-ignores    Re-enable built-in ignores (default)
       --max-file-bytes <n> Truncate files larger than n bytes (default: 200000)
       --split-tokens <n>   Write out.1, out.2, … each at most n tokens (needs --out)
+      --header <text>      Prepend a header or instruction to the output
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
@@ -247,6 +249,7 @@ interface Args {
   defaultIgnores?: boolean;
   maxFileBytes?: number;
   splitTokens?: number;
+  header?: string;
   config?: string;
   noConfig: boolean;
   since?: string;
@@ -381,6 +384,9 @@ function parseArgs(argv: string[]): Args {
         break;
       case "--split-tokens":
         args.splitTokens = Number(value(token));
+        break;
+      case "--header":
+        args.header = value(token);
         break;
       case "--changed":
         args.changed = true;
@@ -964,6 +970,7 @@ export function run(argv: string[]): number {
     args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
   const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
   const splitTokens = args.splitTokens ?? config?.splitTokens;
+  const header = args.header ?? config?.header;
   let ignoreFilePatterns: string[];
   try {
     ignoreFilePatterns = readIgnoreFiles([
@@ -1040,6 +1047,7 @@ export function run(argv: string[]): number {
       maxFileBytes,
       redact,
       tree,
+      header,
       // Never pack the file we are about to write. Without this a second
       // `ctxpack . -o prompt.md` would include the first prompt.md in itself.
       // A split writes a series, so its previous parts are skipped as well.
@@ -1061,7 +1069,7 @@ export function run(argv: string[]): number {
   let split: { parts: PackPart[]; paths: string[] } | undefined;
   if (splitTokens !== undefined && out !== undefined) {
     try {
-      const parts = splitPack(result.files, { root, maxTokens: splitTokens, format, tree });
+      const parts = splitPack(result.files, { root, maxTokens: splitTokens, format, tree, header });
       split = { parts, paths: parts.map((part) => resolve(partPath(out, part.index))) };
     } catch (error) {
       console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
@@ -1197,8 +1205,8 @@ function readIgnoreFiles(paths: string[]): string[] {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`cannot read ignore file ${abs}: ${message}`);
     }
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    patterns.push(...text.split(/\r?\n/));
+    // Same line rules as .gitignore, including CRLF and a final CR.
+    patterns.push(...splitIgnoreLines(text));
   }
   return patterns;
 }

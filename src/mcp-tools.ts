@@ -46,6 +46,10 @@ export interface ScanSecretsInput {
   maxFileBytes?: number;
   /** Apply the built-in noise ignores. Defaults to true. */
   defaultIgnores?: boolean;
+  /** Only scan files changed since this git ref. */
+  since?: string;
+  /** Compare the index instead of the working tree. */
+  staged?: boolean;
   limit?: number;
 }
 
@@ -115,12 +119,17 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
 
   const root = resolve(input.root ?? process.cwd());
   assertRoot(root);
+  const onlyPaths =
+    input.since !== undefined || input.staged
+      ? changedFiles({ root, ref: input.since, staged: input.staged })
+      : undefined;
   const entries = walkFiles({
     root,
     extraIgnore: input.ignore?.filter(Boolean),
     include: input.include?.filter(Boolean),
     maxFileBytes: input.maxFileBytes,
     defaultIgnores: input.defaultIgnores,
+    onlyPaths,
   });
   const hits: ScannedSecret[] = [];
   for (const entry of entries) {

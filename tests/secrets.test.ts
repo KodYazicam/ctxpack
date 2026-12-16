@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -42,6 +43,21 @@ function capture(argv: string[]): { code: number; stdout: string; errors: string
     console.log = origLog;
   }
   return { code, stdout: chunks.join(""), errors: errors.join("\n") };
+}
+
+function git(root: string, ...args: string[]): string {
+  return execFileSync("git", ["-C", root, ...args], { encoding: "utf8" });
+}
+
+function gitProject(files: Record<string, string>): string {
+  const root = project(files);
+  git(root, "init", "-q");
+  git(root, "config", "user.email", "test@example.com");
+  git(root, "config", "user.name", "ctxpack test");
+  git(root, "config", "commit.gpgsign", "false");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "one");
+  return root;
 }
 
 describe("scanSecrets defaultIgnores", () => {
@@ -114,6 +130,51 @@ describe("ctxpack secrets command", () => {
     writeFileSync(join(root, "ctxpack.config.json"), JSON.stringify({ include: ["docs/**"] }));
     const config = capture(["secrets", root, "--json"]).stdout;
     expect(JSON.parse(config).hits.map((hit: { path: string }) => hit.path)).toEqual(["docs/c.md"]);
+  });
+
+  it("filters the scan to git changes", () => {
+    const root = gitProject({
+      "a.ts": "export const a = 1;\n",
+      "b.ts": "export const b = 1;\n",
+    });
+    writeFileSync(join(root, "a.ts"), SECRET);
+    writeFileSync(join(root, "b.ts"), SECRET);
+    writeFileSync(join(root, "c.ts"), SECRET); // untracked
+    git(root, "add", "b.ts");
+
+    const paths = (argv: string[]): string[] =>
+      JSON.parse(capture(argv).stdout).hits.map((hit: { path: string }) => hit.path);
+    // --changed is --since HEAD: staged, unstaged, and untracked files.
+    expect(paths(["secrets", root, "--json", "--changed"])).toEqual(["a.ts", "b.ts", "c.ts"]);
+    expect(paths(["secrets", root, "--json", "--since", "HEAD"])).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+    ]);
+    expect(paths(["secrets", root, "--json", "--staged"])).toEqual(["b.ts"]);
+    expect(paths(["secrets", root, "--json", "--staged", "--since", "HEAD"])).toEqual(["b.ts"]);
+
+    expect(scanSecrets({ root, since: "HEAD" }).hits.map((hit) => hit.path)).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+    ]);
+    expect(scanSecrets({ root, staged: true }).hits.map((hit) => hit.path)).toEqual(["b.ts"]);
+  });
+
+  it("rejects git filters that cannot be combined or resolved", () => {
+    const root = gitProject({ "a.ts": SECRET });
+    expect(capture(["secrets", root, "--changed", "--since", "HEAD"]).code).toBe(1);
+    expect(capture(["secrets", root, "--changed", "--staged"]).code).toBe(1);
+
+    const plain = project({ "a.ts": SECRET });
+    const notRepo = capture(["secrets", plain, "--changed"]);
+    expect(notRepo.code).toBe(1);
+    expect(notRepo.errors).toContain("not a git repository");
+
+    const unknown = capture(["secrets", root, "--since", "nope"]);
+    expect(unknown.code).toBe(1);
+    expect(unknown.errors).toContain("unknown git revision: nope");
   });
 
   it("rejects bad options and unreadable roots", () => {

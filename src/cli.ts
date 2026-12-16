@@ -213,6 +213,9 @@ Options:
       --no-default-ignores Disable built-in ignores
       --default-ignores    Re-enable built-in ignores (default)
       --fail-on-secrets    Exit 1 when at least one hit is found
+      --changed            Only scan files changed since HEAD
+      --since <ref>        Only scan files changed since a git ref
+      --staged             Only scan staged files (combine with --since)
       --config <file>      Load options from a JSON config
                            (default: ctxpack.config.json in [dir])
       --no-config          Ignore the config file
@@ -681,6 +684,9 @@ function runSecrets(argv: string[]): number {
   let defaultIgnores: boolean | undefined;
   let configPath: string | undefined;
   let noConfig = false;
+  let changed = false;
+  let since: string | undefined;
+  let staged = false;
 
   const take = (flag: string, inline: string | undefined): string => {
     if (inline !== undefined) {
@@ -747,6 +753,16 @@ function runSecrets(argv: string[]): number {
         case "--fail-on-secrets":
           failOnSecrets = true;
           break;
+        case "--changed":
+          changed = true;
+          break;
+        case "--since":
+          takesValue = true;
+          since = take(token, inline);
+          break;
+        case "--staged":
+          staged = true;
+          break;
         case "--config":
           takesValue = true;
           configPath = take(token, inline);
@@ -769,6 +785,15 @@ function runSecrets(argv: string[]): number {
     return 1;
   }
 
+  if (changed && since !== undefined) {
+    console.error("--changed and --since are mutually exclusive");
+    return 1;
+  }
+  if (changed && staged) {
+    console.error("--changed and --staged are mutually exclusive");
+    return 1;
+  }
+
   if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0 || limit > 5_000)) {
     console.error("--limit must be an integer between 1 and 5000");
     return 1;
@@ -786,6 +811,7 @@ function runSecrets(argv: string[]): number {
     }
   }
 
+  const ref = changed ? "HEAD" : since;
   try {
     const result = scanSecrets({
       root: resolved,
@@ -793,6 +819,8 @@ function runSecrets(argv: string[]): number {
       ignore: [...(config?.ignore ?? []), ...ignore],
       maxFileBytes: maxFileBytes ?? config?.maxFileBytes,
       defaultIgnores: defaultIgnores ?? config?.defaultIgnores,
+      since: ref,
+      staged,
       limit,
     });
     process.stdout.write(json ? `${JSON.stringify(result, null, 2)}\n` : formatSecrets(result));

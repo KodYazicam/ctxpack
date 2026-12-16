@@ -131,7 +131,8 @@ or a JSON pack written by \`ctxpack --format json\`.
 
 Output:
   before / after / delta lines, then added, removed, and changed files
-  (a file is changed when its packed content differs). --json prints the
+  (a file is changed when its packed content or size differs; a truncated
+  file is compared by a digest of the whole file). --json prints the
   structured result instead.
 
 Use -- before a path that starts with -.

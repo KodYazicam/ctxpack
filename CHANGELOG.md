@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ctxpack diff` (and the MCP `diff_context` tool) detects a change past the
+  per-file truncation limit. A truncated directory entry now carries a
+  SHA-256 of the whole file, and the comparison also looks at the recorded
+  size, so two files that share their first 200 KB are no longer reported as
+  unchanged (the JSON pack has no digest, but its size still differs).
 - Token estimation no longer stalls on a huge run of text without whitespace
   (a minified bundle, a base64 blob, one long log line): tiktoken input is
   encoded in bounded chunks, because its BPE is quadratic on a single 200 KB

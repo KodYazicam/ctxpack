@@ -45,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`dapi…`), Doppler (`dp.pt.…`), Tailscale (`tskey-…`), and age
   (`AGE-SECRET-KEY-…`) credentials, and Slack app-level tokens (`xapp-…`) now
   join the existing `xox…` rule.
+- `--ignore-file <file>` (repeatable) reads extra ignore globs from a file on
+  `ctxpack`, `ctxpack stats`, `ctxpack secrets`, and `ctxpack diff`. The config
+  file takes `ignoreFiles`, resolved relative to the config. Their patterns
+  apply after nested `.gitignore` rules and before `--ignore`, so `--ignore`
+  keeps the last word; an unreadable ignore file is a clear error.
+- `ctxpack.schema.json` (JSON Schema draft 2020-12) describes the config file,
+  and `$schema` is accepted inside `ctxpack.config.json` so editors can
+  validate it. It ships with the npm package.
 
 ### Fixed
 

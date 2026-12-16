@@ -46,6 +46,26 @@ describe("walkFiles symlinks", () => {
     expect(first).toEqual(["pkg/a.txt"]);
     expect(second).toEqual(first);
   });
+
+  it("packs a directory under its real path when a nested link meets it first", () => {
+    const root = temp("ctxpack-dedupe-nested-");
+    // `anchor` sorts before `z`, so the depth-first walk reaches z through
+    // anchor/link before it reaches the real z directory.
+    mkdirSync(join(root, "anchor"));
+    mkdirSync(join(root, "z"));
+    writeFileSync(join(root, "z", "f.txt"), "f\n");
+    symlinkSync(join(root, "z"), join(root, "anchor", "link"));
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["z/f.txt"]);
+  });
+
+  it("does not pack a linked directory twice", () => {
+    const root = temp("ctxpack-link-twice-");
+    mkdirSync(join(root, "src", "real"), { recursive: true });
+    writeFileSync(join(root, "src", "real", "f.txt"), "f\n");
+    symlinkSync(join(root, "src", "real"), join(root, "alias"));
+    symlinkSync(join(root, "src", "real"), join(root, "z-alias"));
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["src/real/f.txt"]);
+  });
 });
 
 describe("walkFiles ordering", () => {

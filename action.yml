@@ -95,9 +95,13 @@ runs:
         args=("$INPUT_PATH" --max-tokens "$INPUT_MAX_TOKENS" --format "$INPUT_FORMAT" --out "$INPUT_OUT")
 
         bool_input() {
-          local name="$1" raw="$2"
-          case "${raw,,}" in
-            ""|true) echo true ;;
+          local name="$1" raw="$2" fallback="$3" value
+          # An explicitly empty input means "use the documented default", which
+          # differs per flag: redact/tree default to true, fail-on-secrets to
+          # false. Treating every empty value as true flipped the last one.
+          value="${raw:-$fallback}"
+          case "${value,,}" in
+            true) echo true ;;
             false) echo false ;;
             *)
               echo "::error::${name} must be true or false (got: ${raw})" >&2
@@ -108,9 +112,9 @@ runs:
         # Assign first: an invalid value must fail the step. Inside `[[ "$(…)" ]]`
         # the exit status of the substitution is discarded, so `set -e` would
         # never see it and the action would silently continue.
-        redact="$(bool_input redact "$INPUT_REDACT")"
-        tree="$(bool_input tree "$INPUT_TREE")"
-        fail_on_secrets="$(bool_input fail-on-secrets "$INPUT_FAIL_ON_SECRETS")"
+        redact="$(bool_input redact "$INPUT_REDACT" true)"
+        tree="$(bool_input tree "$INPUT_TREE" true)"
+        fail_on_secrets="$(bool_input fail-on-secrets "$INPUT_FAIL_ON_SECRETS" false)"
         if [[ "$redact" == "false" ]]; then
           args+=(--no-redact)
         fi

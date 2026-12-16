@@ -47,6 +47,18 @@ inputs:
     description: Text prepended to the pack, such as an instruction for the model.
     required: false
     default: ""
+  since:
+    description: Only pack files changed since this git ref (e.g. origin/main). Empty packs the whole path.
+    required: false
+    default: ""
+  changed:
+    description: Only pack files changed since HEAD (true/false). Cannot be combined with since or staged.
+    required: false
+    default: "false"
+  staged:
+    description: Only pack staged files (true/false); combine with since to compare the index to a ref.
+    required: false
+    default: "false"
   redact:
     description: Redact secret-like strings (true/false).
     required: false
@@ -99,6 +111,9 @@ runs:
         INPUT_MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
         INPUT_SPLIT_TOKENS: ${{ inputs.split-tokens }}
         INPUT_HEADER: ${{ inputs.header }}
+        INPUT_SINCE: ${{ inputs.since }}
+        INPUT_CHANGED: ${{ inputs.changed }}
+        INPUT_STAGED: ${{ inputs.staged }}
         INPUT_REDACT: ${{ inputs.redact }}
         INPUT_TREE: ${{ inputs.tree }}
         INPUT_FAIL_ON_SECRETS: ${{ inputs.fail-on-secrets }}
@@ -137,6 +152,8 @@ runs:
         redact="$(bool_input redact "$INPUT_REDACT" true)"
         tree="$(bool_input tree "$INPUT_TREE" true)"
         fail_on_secrets="$(bool_input fail-on-secrets "$INPUT_FAIL_ON_SECRETS" false)"
+        changed="$(bool_input changed "$INPUT_CHANGED" false)"
+        staged="$(bool_input staged "$INPUT_STAGED" false)"
         if [[ "$redact" == "false" ]]; then
           args+=(--no-redact)
         fi
@@ -154,6 +171,15 @@ runs:
         fi
         if [[ -n "$INPUT_HEADER" ]]; then
           args+=(--header "$INPUT_HEADER")
+        fi
+        if [[ -n "$INPUT_SINCE" ]]; then
+          args+=(--since "$INPUT_SINCE")
+        fi
+        if [[ "$changed" == "true" ]]; then
+          args+=(--changed)
+        fi
+        if [[ "$staged" == "true" ]]; then
+          args+=(--staged)
         fi
 
         add_globs() {

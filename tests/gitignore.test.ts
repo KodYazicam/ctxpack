@@ -154,6 +154,35 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isIgnored("b.txt", bracket, false)).toBe(false);
   });
 
+  it("matches UTF-8 paths byte by byte, like git", () => {
+    // `?` consumes one byte: é is two bytes, 日 is three, 😀 is four.
+    const question = rulesFrom("?.txt\n");
+    expect(isIgnored("a.txt", question, false)).toBe(true);
+    expect(isIgnored("é.txt", question, false)).toBe(false);
+    expect(isIgnored("日.txt", question, false)).toBe(false);
+    expect(isIgnored("😀.txt", question, false)).toBe(false);
+    const two = rulesFrom("??.txt\n");
+    expect(isIgnored("é.txt", two, false)).toBe(true);
+    const three = rulesFrom("???.txt\n");
+    expect(isIgnored("é.txt", three, false)).toBe(false);
+    expect(isIgnored("日.txt", three, false)).toBe(true);
+    const four = rulesFrom("????.txt\n");
+    expect(isIgnored("日.txt", four, false)).toBe(false);
+    expect(isIgnored("😀.txt", four, false)).toBe(true);
+
+    // A class holds the bytes written between the brackets, so [é] matches
+    // one byte of é, not the whole character; two classes match it.
+    const one = rulesFrom("[é].md\n");
+    expect(isIgnored("é.md", one, false)).toBe(false);
+    const pair = rulesFrom("[é][é].md\n");
+    expect(isIgnored("é.md", pair, false)).toBe(true);
+
+    // A literal multi-byte character is just its byte sequence.
+    const literal = rulesFrom("é.md\n");
+    expect(isIgnored("é.md", literal, false)).toBe(true);
+    expect(isIgnored("e.md", literal, false)).toBe(false);
+  });
+
   it("matches nothing for unterminated and edge-case character classes", () => {
     // git's wildmatch aborts a malformed bracket expression, so `file[abc.txt`
     // is not a literal pattern: it matches no path at all.

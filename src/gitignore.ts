@@ -238,6 +238,37 @@ function compileLines(lines: string[], base: string): IgnoreRule[] {
   return rules;
 }
 
+const UTF8 = new TextEncoder();
+
+/**
+ * git matches ignore patterns against the raw bytes of a path, not against
+ * decoded characters: `?` and `[...]` consume one byte, so a multi-byte
+ * UTF-8 character needs several of them. Working on the encoded bytes keeps
+ * ctxpack's decisions identical to git for non-ASCII names as well.
+ */
+function utf8Bytes(text: string): number[] {
+  return Array.from(UTF8.encode(text));
+}
+
+/**
+ * Encoded path components, memoized: a walk matches the same few names (`d`,
+ * `src`, `node_modules`) against every rule and every path depth, so encoding
+ * them once turns a quadratic number of allocations into a handful. The cache
+ * is bounded; clearing it only costs a re-encode.
+ */
+const BYTE_CACHE_MAX = 4096;
+const BYTE_CACHE = new Map<string, Uint8Array>();
+
+function partBytes(part: string): Uint8Array {
+  let bytes = BYTE_CACHE.get(part);
+  if (bytes === undefined) {
+    bytes = UTF8.encode(part);
+    if (BYTE_CACHE.size >= BYTE_CACHE_MAX) BYTE_CACHE.clear();
+    BYTE_CACHE.set(part, bytes);
+  }
+  return bytes;
+}
+
 function compileRule(rawLine: string, base: string): IgnoreRule | null {
   let line = stripTrailingSpaces(rawLine);
   if (line === "" || line.length > MAX_PATTERN_LENGTH) return null;
@@ -274,7 +305,7 @@ function compileRule(rawLine: string, base: string): IgnoreRule | null {
   // like a separator (a path component can never contain a slash). A slash
   // inside `[...]` is a class member, not a separator: `[a/b].txt` matches
   // `a.txt`, exactly like git's wildmatch.
-  const rawSegments = splitPatternSegments(line);
+  const rawSegments = splitPatternSegments(utf8Bytes(line));
 
   const baseSegments = base
     ? base
@@ -311,57 +342,59 @@ function literalSegment(part: string): IgnoreSegment {
  * bracket is copied whole and never split. A malformed bracket expression makes
  * the whole pattern unmatchable, so the rest of the line is kept in one piece.
  */
-function splitPatternSegments(line: string): Array<{ text: string; escapedBefore: boolean }> {
-  const segments: Array<{ text: string; escapedBefore: boolean }> = [];
-  let current = "";
+function splitPatternSegments(line: number[]): Array<{ text: number[]; escapedBefore: boolean }> {
+  const segments: Array<{ text: number[]; escapedBefore: boolean }> = [];
+  let current: number[] = [];
   let escapedBefore = false;
   const push = (escaped: boolean): void => {
     segments.push({ text: current, escapedBefore });
-    current = "";
+    current = [];
     escapedBefore = escaped;
   };
   for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (ch === "\\" && i + 1 < line.length) {
-      if (line[i + 1] === "/") {
+    const byte = line[i];
+    if (byte === 0x5c && i + 1 < line.length) {
+      if (line[i + 1] === 0x2f) {
         push(true);
       } else {
-        current += ch + line[i + 1];
+        current.push(byte, line[i + 1]);
       }
       i += 1;
       continue;
     }
-    if (ch === "[") {
+    if (byte === 0x5b) {
       const parsed = parseClass(line, i);
       if (!parsed) {
-        current += line.slice(i);
+        current.push(...line.slice(i));
         break;
       }
-      current += line.slice(i, parsed.next);
+      current.push(...line.slice(i, parsed.next));
       i = parsed.next - 1;
       continue;
     }
-    if (ch === "/") {
+    if (byte === 0x2f) {
       push(false);
       continue;
     }
-    current += ch;
+    current.push(byte);
   }
   segments.push({ text: current, escapedBefore });
   return segments;
 }
 
-function compileSegment(raw: string, minOne = false): IgnoreSegment {
+function compileSegment(raw: number[], minOne = false): IgnoreSegment {
   // A whole segment of two or more asterisks is a globstar, `***` included:
   // git's wildmatch treats any such run like `**`, even though its docs only
   // call out `**`. Inside a segment (`a**b`) the asterisks collapse to a
   // regular `*` that cannot cross `/`.
-  if (/^\*{2,}$/.test(raw)) return minOne ? { ...GLOBSTAR, minOne: true } : GLOBSTAR;
+  if (raw.length >= 2 && raw.every((byte) => byte === 0x2a)) {
+    return minOne ? { ...GLOBSTAR, minOne: true } : GLOBSTAR;
+  }
   const tokens = tokenize(raw);
   // git's wildmatch reports a malformed bracket expression (an unterminated
   // class, an unknown POSIX class) and the whole pattern then matches nothing.
   if (tokens === null) return { globstar: false, match: () => false };
-  return { globstar: false, match: (part) => matchTokens(tokens, part) };
+  return { globstar: false, match: (part) => matchTokens(tokens, partBytes(part)) };
 }
 
 /**
@@ -386,7 +419,7 @@ function endsWithUnescapedSlash(line: string): boolean {
 }
 
 type GlobToken =
-  | { kind: "literal"; char: string }
+  | { kind: "literal"; byte: number }
   | { kind: "star" }
   | { kind: "question" }
   | { kind: "class"; negated: boolean; ranges: Array<[number, number]> };
@@ -413,33 +446,33 @@ const POSIX_CLASSES: Record<string, Array<[number, number]>> = {
  * bracket expression. git's wildmatch aborts such a pattern, so it never
  * matches anything (it is not retried as a literal `[`).
  */
-function tokenize(pattern: string): GlobToken[] | null {
+function tokenize(pattern: number[]): GlobToken[] | null {
   const tokens: GlobToken[] = [];
   for (let i = 0; i < pattern.length; ) {
-    const ch = pattern[i];
-    if (ch === "\\") {
-      tokens.push({ kind: "literal", char: i + 1 < pattern.length ? pattern[i + 1] : "\\" });
+    const byte = pattern[i];
+    if (byte === 0x5c) {
+      tokens.push({ kind: "literal", byte: i + 1 < pattern.length ? pattern[i + 1] : 0x5c });
       i += i + 1 < pattern.length ? 2 : 1;
       continue;
     }
-    if (ch === "*") {
-      while (pattern[i] === "*") i += 1;
+    if (byte === 0x2a) {
+      while (pattern[i] === 0x2a) i += 1;
       tokens.push({ kind: "star" });
       continue;
     }
-    if (ch === "?") {
+    if (byte === 0x3f) {
       tokens.push({ kind: "question" });
       i += 1;
       continue;
     }
-    if (ch === "[") {
+    if (byte === 0x5b) {
       const parsed = parseClass(pattern, i);
       if (!parsed) return null;
       tokens.push(parsed.token);
       i = parsed.next;
       continue;
     }
-    tokens.push({ kind: "literal", char: ch });
+    tokens.push({ kind: "literal", byte });
     i += 1;
   }
   return tokens;
@@ -452,36 +485,37 @@ function tokenize(pattern: string): GlobToken[] | null {
  * into a segment that never matches.
  */
 function parseClass(
-  pattern: string,
+  pattern: number[],
   start: number,
 ): { token: GlobToken & { kind: "class" }; next: number } | null {
   let i = start + 1;
   let negated = false;
-  if (pattern[i] === "!" || pattern[i] === "^") {
+  if (pattern[i] === 0x21 || pattern[i] === 0x5e) {
     negated = true;
     i += 1;
   }
   const ranges: Array<[number, number]> = [];
   let first = true;
   while (i < pattern.length) {
-    if (pattern[i] === "]" && !first) {
+    if (pattern[i] === 0x5d && !first) {
       return {
         token: { kind: "class", negated, ranges },
         next: i + 1,
       };
     }
-    let ch = pattern[i];
+    let byte = pattern[i];
     i += 1;
-    if (ch === "\\" && i < pattern.length) {
-      ch = pattern[i];
+    if (byte === 0x5c && i < pattern.length) {
+      byte = pattern[i];
       i += 1;
     }
     // [[:alpha:]]: expand a POSIX class into ranges and keep the outer loop
     // looking at the final ']' that closes the bracket expression. A class
     // name git does not know is malformed, not a literal `[`.
-    if (ch === "[" && pattern[i] === ":") {
-      const end = pattern.indexOf(":]", i + 1);
-      const posix = end === -1 ? undefined : POSIX_CLASSES[pattern.slice(i + 1, end)];
+    if (byte === 0x5b && pattern[i] === 0x3a) {
+      const end = indexOfBytes(pattern, [0x3a, 0x5d], i + 1);
+      const posix =
+        end === -1 ? undefined : POSIX_CLASSES[String.fromCharCode(...pattern.slice(i + 1, end))];
       if (!posix) return null;
       ranges.push(...posix);
       i = end + 2;
@@ -489,28 +523,41 @@ function parseClass(
       continue;
     }
     first = false;
-    const code = ch.charCodeAt(0);
-    if (i < pattern.length && pattern[i] === "-" && i + 1 < pattern.length && pattern[i + 1] !== "]") {
+    if (i < pattern.length && pattern[i] === 0x2d && i + 1 < pattern.length && pattern[i + 1] !== 0x5d) {
       let end = pattern[i + 1];
       i += 2;
-      if (end === "\\" && i < pattern.length) {
+      if (end === 0x5c && i < pattern.length) {
         end = pattern[i];
         i += 1;
       }
-      const endCode = end.charCodeAt(0);
-      ranges.push(code <= endCode ? [code, endCode] : [endCode, code]);
+      ranges.push(byte <= end ? [byte, end] : [end, byte]);
     } else {
-      ranges.push([code, code]);
+      ranges.push([byte, byte]);
     }
   }
   return null;
+}
+
+/** First offset of `needle` in `haystack` at or after `from`, or -1. */
+function indexOfBytes(haystack: number[], needle: number[], from: number): number {
+  for (let i = from; i + needle.length <= haystack.length; i += 1) {
+    let found = true;
+    for (let j = 0; j < needle.length; j += 1) {
+      if (haystack[i + j] !== needle[j]) {
+        found = false;
+        break;
+      }
+    }
+    if (found) return i;
+  }
+  return -1;
 }
 
 /**
  * Wildcard match for a single path component. Dynamic programming over
  * (token, character) keeps it polynomial and free of backtracking blow-ups.
  */
-function matchTokens(tokens: GlobToken[], part: string): boolean {
+function matchTokens(tokens: GlobToken[], part: Uint8Array): boolean {
   let previous = new Array<boolean>(part.length + 1).fill(false);
   previous[0] = true;
   for (const token of tokens) {
@@ -523,12 +570,12 @@ function matchTokens(tokens: GlobToken[], part: string): boolean {
     } else {
       for (let j = 0; j < part.length; j += 1) {
         if (!previous[j]) continue;
-        const code = part.charCodeAt(j);
+        const code = part[j];
         const matches =
           token.kind === "question"
             ? true
             : token.kind === "literal"
-              ? part[j] === token.char
+              ? part[j] === token.byte
               : classMatches(token, code);
         if (matches) next[j + 1] = true;
       }

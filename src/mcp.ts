@@ -189,9 +189,6 @@ export function createMcpServer(): McpServer {
     },
     async (input) => {
       try {
-        if (input.text !== undefined && input.root !== undefined) {
-          return errorResult("scan_secrets accepts either text or root, not both");
-        }
         const output = scanSecrets(input);
         return {
           content: [{ type: "text", text: JSON.stringify(output, null, 2) }],

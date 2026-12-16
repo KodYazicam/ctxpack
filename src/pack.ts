@@ -245,11 +245,20 @@ export function splitPack(files: PackedFile[], options: SplitPackOptions): PackP
   const parts: PackPart[] = [];
   let rest = files;
   while (rest.length > 0) {
-    // Rendered tokens grow with the number of files, so the largest fitting
-    // prefix is found by binary search. At least one file is always taken.
-    let best = 1;
-    let low = 1;
-    let high = rest.length;
+    // Rendered tokens grow with the number of files. Probe 1, 2, 4, … files
+    // until a prefix no longer fits, then binary-search only inside that
+    // bracket. Starting the search at half of the remainder (the old
+    // behaviour) re-rendered most of the pack for every part when a part only
+    // held one or two files; the probe costs O(k) renders of O(k) files for a
+    // part of k files. At least one file is always taken.
+    let best = 0;
+    let probe = 1;
+    while (probe <= rest.length && renderPart(rest.slice(0, probe)).tokens <= maxTokens) {
+      best = probe;
+      probe *= 2;
+    }
+    let low = best + 1;
+    let high = Math.min(probe - 1, rest.length);
     while (low <= high) {
       const mid = Math.floor((low + high) / 2);
       if (renderPart(rest.slice(0, mid)).tokens <= maxTokens) {
@@ -259,6 +268,7 @@ export function splitPack(files: PackedFile[], options: SplitPackOptions): PackP
         high = mid - 1;
       }
     }
+    if (best === 0) best = 1;
     parts.push({ ...toPart(rest.slice(0, best)), index: parts.length + 1 });
     rest = rest.slice(best);
   }

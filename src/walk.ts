@@ -111,7 +111,9 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   }
   // Rules above the packed root (a parent .gitignore, .git/info/exclude) have
   // the lowest precedence after the built-in defaults, exactly like git.
-  const ancestorRules = loadAncestorIgnoreRules(root);
+  // Resolve the root first: a symlinked root must read the rules of its real
+  // location, which is the path git itself sees after getcwd().
+  const ancestorRules = loadAncestorIgnoreRules(rootReal);
   const rules = [
     ...(options.defaultIgnores !== false ? defaultIgnoreRules() : []),
     ...ancestorRules,

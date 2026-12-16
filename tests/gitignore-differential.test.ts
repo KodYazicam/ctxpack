@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -247,6 +247,23 @@ describe("walker honours ignores from outside the packed root", () => {
     const root = join(repoRoot, "ignored-dir");
     expect(walkFiles({ root })).toEqual([]);
     expect(gitIgnoredAwareFiles(root)).toEqual([]);
+  });
+
+  it("honours ancestor rules when the packed root is a symlink", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-ancestor-link-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    writeFileSync(join(repoRoot, ".gitignore"), "skip.txt\n");
+    writeFileSync(join(repoRoot, ".git", "info", "exclude"), "excluded.txt\n");
+    writeTree(repoRoot, ["pkg/skip.txt", "pkg/excluded.txt", "pkg/keep.txt"]);
+    // git resolves the working directory before looking for the repository,
+    // so packing the link must read the rules of its real location.
+    const link = join(mkdtempSync(join(tmpdir(), "ctxpack-ancestor-link-target-")), "link");
+    symlinkSync(join(repoRoot, "pkg"), link);
+    const ours = walkFiles({ root: link })
+      .map((file) => file.path)
+      .sort();
+    expect(ours).toEqual(["keep.txt"]);
+    expect(ours).toEqual(gitIgnoredAwareFiles(link));
   });
 
   it("reads the shared info/exclude from a linked worktree", () => {

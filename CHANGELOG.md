@@ -5,7 +5,10 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-16
+
+A new path-list input lets another tool decide the file set, on every
+surface: CLI, config, GitHub Action, MCP, and the library.
 
 ### Added
 
@@ -18,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than forces (ignore rules and `--include` still apply), intersects with
   `--since` / `--changed` / `--staged`, and an empty list keeps nothing. It is
   available on `ctxpack`, `ctxpack stats`, and `ctxpack secrets`.
+  ([#156](https://github.com/KodYazicam/ctxpack/pull/156))
+
+### Pull requests
+
+- [#156 - feat(cli): --files-from, config filesFrom, and MCP files](https://github.com/KodYazicam/ctxpack/pull/156)
+
+**Full changelog:** [v1.4.0...v1.5.0](https://github.com/KodYazicam/ctxpack/compare/v1.4.0...v1.5.0)
 
 ## [1.4.0] - 2026-12-16
 

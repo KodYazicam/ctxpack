@@ -71,7 +71,7 @@ import { pack } from "@kodyazicam/ctxpack";
 
 Pasting a zip into a chat window dumps `node_modules`, lockfiles, binaries, and secrets. `ctxpack` does the boring part:
 
-- skips gitignored files (root **and** nested `.gitignore`), binaries, lockfiles, and `.env` (keeps `.env.example`)
+- skips gitignored files (root **and** nested `.gitignore`), binaries, lockfiles, and secret files (`.env`, keys, credentials; keeps `.env.example`)
 - estimates tokens of the **rendered** pack (fences + tree + attribution count against the budget)
 - redacts AWS, GitHub, OpenAI (`sk-` / `sk-proj-` / `sk-svcacct-`), Anthropic, Stripe, Slack, and PEM private keys
 - emits **markdown**, **xml** (Anthropic-style), or **json**

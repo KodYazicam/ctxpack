@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `--out` and `--summary` are compared as real files, not as spellings: a
+  symlink (dangling or not) or a hard link that makes them one file is
+  rejected before anything is written, instead of the summary silently
+  replacing the pack. The same check covers a `--summary` that links to one
+  of the `--split-tokens` parts.
+  ([#206](https://github.com/KodYazicam/ctxpack/pull/206), closes
+  [#205](https://github.com/KodYazicam/ctxpack/issues/205))
+
 ## [1.10.0] - 2026-12-17
 
 A ranking and report-safety minor. Priority ranking now recognizes the dependency manifests, build configuration, and source extensions of every common ecosystem instead of only four manifests, and three report fixes make a hostile repository inert: line-oriented reports and secret snippets escape control characters, and an unreadable root directory is a hard error instead of a valid-looking empty pack.

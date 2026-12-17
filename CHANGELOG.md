@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Display text escapes the C1 controls (`U+0080–U+009F`) as well as C0 and
+  DEL: a file name or secret snippet carrying `U+009B` (CSI) or `U+009D`
+  (OSC) cannot drive a terminal that acts on UTF-8 encoded C1.
+  ([#210](https://github.com/KodYazicam/ctxpack/pull/210), closes
+  [#209](https://github.com/KodYazicam/ctxpack/issues/209))
 - `--out` and `--summary` are compared as real files, not as spellings: a
   symlink (dangling or not) or a hard link that makes them one file is
   rejected before anything is written, instead of the summary silently

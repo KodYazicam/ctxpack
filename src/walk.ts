@@ -14,7 +14,6 @@ import {
   compileIgnorePatterns,
   defaultIgnoreRules,
   isExcluded,
-  isIgnored,
   isIncluded,
   loadAncestorIgnoreRules,
   loadIgnoreRules,
@@ -134,16 +133,17 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   // the lowest precedence after the built-in defaults, exactly like git.
   // Resolve the root first: a symlinked root must read the rules of its real
   // location, which is the path git itself sees after getcwd().
-  const ancestorRules = loadAncestorIgnoreRules(rootReal);
+  const ancestor = loadAncestorIgnoreRules(rootReal);
+  // An ignored ancestor is pruned by git: nothing below it is ever reached,
+  // even when a deeper .gitignore would try to re-include something.
+  if (ancestor.excluded) return [];
   const rules = [
     ...(options.defaultIgnores !== false
       ? defaultIgnoreRules(options.allowSecretFiles !== true)
       : []),
-    ...ancestorRules,
+    ...ancestor.rules,
     ...loadIgnoreRules(root, { defaults: false }),
   ];
-  // If an ancestor ignores the packed root itself, git sees nothing below it.
-  if (ancestorRules.length > 0 && isIgnored("", ancestorRules, true)) return [];
   const extraRules = compileIgnorePatterns(options.extraIgnore ?? []);
   const include = (options.include ?? [])
     .map((pattern) => pattern.replace(/^\.\//, ""))

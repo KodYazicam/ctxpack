@@ -122,6 +122,17 @@ export function defaultIgnoreRules(includeSecretDefaults = true): IgnoreRule[] {
   );
 }
 
+export interface AncestorIgnores {
+  /** Rules in git's evaluation order, ready to match paths relative to the packed root. */
+  rules: IgnoreRule[];
+  /**
+   * True when a directory between the repository root and the packed root is
+   * itself ignored: git prunes the walk there, so nothing below it can be
+   * packed, whatever a deeper `.gitignore` says.
+   */
+  excluded: boolean;
+}
+
 /**
  * Ignore rules that git applies from outside the packed root: `.git/info/exclude`
  * and the `.gitignore` files of every ancestor between the repository root and
@@ -131,34 +142,68 @@ export function defaultIgnoreRules(includeSecretDefaults = true): IgnoreRule[] {
  * Each returned rule carries a `prefix` (the path from its directory down to
  * the packed root), so it is matched against `prefix/relPath`. That keeps
  * anchored patterns anchored where git anchors them.
+ *
+ * The chain is walked top-down and stops at the first ignored directory: git
+ * never descends into it, so its `.gitignore` is never read and cannot
+ * re-include anything below it.
  */
-export function loadAncestorIgnoreRules(root: string): IgnoreRule[] {
+export function loadAncestorIgnoreRules(root: string): AncestorIgnores {
   const start = resolve(root);
   const repository = findRepository(start);
-  if (!repository) return [];
+  if (!repository) return { rules: [], excluded: false };
   const { repoRoot, gitDir } = repository;
-  const rules: IgnoreRule[] = [];
 
-  // git applies info/exclude below every .gitignore, so it comes first.
+  // Groups of rules in the order git reads them: info/exclude first, then the
+  // .gitignore of each directory on the way down (a deeper file overrides).
+  const groups: Array<{ dir: string; rules: IgnoreRule[] }> = [];
   const exclude = join(commonDir(gitDir), "info", "exclude");
   if (existsSync(exclude)) {
-    rules.push(...withPrefix(compileLines(readLines(exclude), ""), relative(repoRoot, start)));
+    groups.push({ dir: repoRoot, rules: compileLines(readLines(exclude), "") });
   }
 
-  // Shallower .gitignore files first: a deeper file overrides them.
-  if (start !== repoRoot) {
-    const chain: string[] = [];
-    for (let dir = dirname(start); ; dir = dirname(dir)) {
-      chain.unshift(dir);
-      if (dir === repoRoot || dirname(dir) === dir) break;
+  // The chain from the repository root down to the packed root, inclusive.
+  const chain: string[] = [];
+  for (let dir = start; ; dir = dirname(dir)) {
+    chain.unshift(dir);
+    if (dir === repoRoot || dirname(dir) === dir) break;
+  }
+
+  for (let index = 0; index + 1 < chain.length; index += 1) {
+    const file = join(chain[index], ".gitignore");
+    if (existsSync(file)) {
+      groups.push({ dir: chain[index], rules: compileLines(readLines(file), "") });
     }
-    for (const dir of chain) {
-      const file = join(dir, ".gitignore");
-      if (!existsSync(file)) continue;
-      rules.push(...withPrefix(compileLines(readLines(file), ""), relative(dir, start)));
+    // The packed root's own .gitignore is not consulted: git reads it only
+    // after descending into the directory.
+    if (isExcludedFromRepository(chain[index + 1], groups)) {
+      return { rules: [], excluded: true };
     }
   }
-  return rules;
+
+  return {
+    rules: groups.flatMap((group) => withPrefix(group.rules, relative(group.dir, start))),
+    excluded: false,
+  };
+}
+
+/**
+ * Is `target` ignored by the rules loaded so far? Every rule is evaluated
+ * against the path relative to the directory that declared it, exactly like
+ * git from the repository root. `target` is always a directory here, so a
+ * negated rule matching a leading directory counts too.
+ */
+function isExcludedFromRepository(
+  target: string,
+  groups: Array<{ dir: string; rules: IgnoreRule[] }>,
+): boolean {
+  let excluded = false;
+  for (const group of groups) {
+    const rel = relative(group.dir, target).split(sep).join("/");
+    for (const rule of group.rules) {
+      if (matchesRule(rule, rel, true, true, true)) excluded = !rule.negated;
+    }
+  }
+  return excluded;
 }
 
 function withPrefix(rules: IgnoreRule[], prefix: string): IgnoreRule[] {
@@ -640,6 +685,7 @@ function matchesRule(
   relPath: string,
   isDir: boolean,
   allowPrefix: boolean,
+  matchNegatedPrefix = false,
 ): boolean {
   const fullPath = rule.prefix ? `${rule.prefix}/${relPath}` : relPath;
   const parts = fullPath.split("/").filter(Boolean);
@@ -717,7 +763,10 @@ function matchesRule(
     // is how git prunes an ignored directory. A negation only unignores the
     // exact path: git does not re-include children of a directory that a
     // negation matched (`*.log` still hides `logs/app.log` under `!logs/`).
-    if (rule.negated && k !== parts.length) continue;
+    // The ancestor-chain check sets matchNegatedPrefix: it only tests
+    // directories, and git lets a negation that matches a leading directory
+    // apply to them (`foo/` followed by `!foo/` keeps `foo/bar` reachable).
+    if (rule.negated && !matchNegatedPrefix && k !== parts.length) continue;
     if (rule.directoryOnly && k === parts.length && !isDir) continue;
     return true;
   }

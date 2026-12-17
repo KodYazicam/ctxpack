@@ -467,6 +467,7 @@ On by default. Patterns:
 - AWS access keys (`AKIA…`)
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
 - GitLab tokens (`glpat-`, `glptt-`, `glrt-`, `gloas-`, `gldt-`, `glsoat-`, `glcbt-`, `glft-`, `glimt-`)
+- HashiCorp Vault tokens (`hvs.`, `hvb.`, `hvr.`)
 - OpenAI-like keys (`sk-` 32+, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
 - Hugging Face tokens (`hf_…`)
@@ -478,12 +479,12 @@ On by default. Patterns:
   tokens; Tailscale keys (`tskey-…`) and age secret keys (`AGE-SECRET-KEY-…`)
 - Telegram bot tokens (`123456:AA…`)
 - npm access tokens (`npm_…`)
-- Discord bot tokens (`M…` / `N…`)
+- Discord bot tokens (`M…` / `N…`) and webhook URLs
 - PyPI tokens (`pypi-AgEIcHlwaS5vcmc…`)
 - Postman API keys (`PMAK-…`)
 - Shopify access tokens (`shpat_`, `shpca_`, `shppa_`, `shpss_`)
 - Twilio API keys (`SK` + hex)
-- Azure Storage account keys (`AccountKey=…`)
+- Azure Storage account keys (`AccountKey=…`) and SAS keys (`SharedAccessKey=…`)
 - PEM private keys
 - Generic secret-named assignments, quoted or unquoted (`password=`,
   `DB_PASSWORD=`, `password: …` in YAML, `"api_key": "…"`, `token: "…"`); the

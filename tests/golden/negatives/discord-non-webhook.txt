@@ -1,0 +1,2 @@
+https://discord.com/channels/123456789012345678/123456789012345678
+https://discord.com/api/webhooks/123/tooShort

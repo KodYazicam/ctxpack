@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Secret redaction covers HashiCorp Vault tokens (`hvs.`, `hvb.`, `hvr.`),
+  Azure SAS keys (`SharedAccessKey=`), Discord webhook URLs, and Slack
+  session tokens (`xoxc-`, `xoxd-`).
+  ([#183](https://github.com/KodYazicam/ctxpack/issues/183))
+
 ### Fixed
 
 - The numbered parts of a previous split run are never packed, even when the

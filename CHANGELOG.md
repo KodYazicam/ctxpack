@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Display text escapes the Unicode bidi controls (`U+202E` and the rest of
+  the Bidi_Control set), so a crafted file name cannot display as a
+  different name in a terminal, an editor, or a chat window (Trojan Source,
+  `CVE-2021-42574`).
+  ([#214](https://github.com/KodYazicam/ctxpack/pull/214), closes
+  [#213](https://github.com/KodYazicam/ctxpack/issues/213))
 - A JSON pack that lives inside the directory it is compared with is no
   longer packed into that side: `ctxpack diff . pack.json` reports no
   changes instead of a phantom removed file and a skewed token delta

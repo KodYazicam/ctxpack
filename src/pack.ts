@@ -49,6 +49,13 @@ export interface PackResult {
   output: string;
 }
 
+/**
+ * Pseudo path for a secret hit that comes from `--header`: the header is part
+ * of the rendered output but belongs to no file. `--fail-on-secrets` and the
+ * MCP stats count it like any other hit.
+ */
+const HEADER_PATH = "<header>";
+
 const PRIORITY_BOOST: Array<{ test: (p: string) => boolean; boost: number }> = [
   { test: (p) => /(^|\/)readme(\.[a-z]+)?$/i.test(p), boost: 8 },
   { test: (p) => /(^|\/)package\.json$/.test(p), boost: 7 },
@@ -85,7 +92,14 @@ export function pack(options: PackOptions): PackResult {
   if (options.header !== undefined && typeof options.header !== "string") {
     throw new Error("header must be a string");
   }
-  const header = options.header ?? "";
+  // The header is content: it reaches the output exactly like a file body, so
+  // it is redacted and reported like one. A secret pasted into an instruction
+  // (a leaked token to rotate, a ticket with a key) must not bypass redaction
+  // or --fail-on-secrets.
+  const rawHeader = options.header ?? "";
+  const headerSecrets = findSecrets(rawHeader);
+  const headerRedaction = redact ? redactSecrets(rawHeader) : { text: rawHeader, count: 0 };
+  const header = headerRedaction.text;
   assertRoot(options.root);
 
   const entries = filterSecretFiles(
@@ -179,8 +193,15 @@ export function pack(options: PackOptions): PackResult {
     dropped,
     tree: packed.tree,
     tokens: packed.tokens,
-    secrets: secrets.filter((hit) => keptPaths.has(hit.path)),
-    redactedCount: kept.reduce((sum, file) => sum + (redactedByPath.get(file.path) ?? 0), 0),
+    // The header is always in the output, even when no file fits, so its hits
+    // are reported independently of the kept set.
+    secrets: [
+      ...headerSecrets.map((hit) => ({ ...hit, path: HEADER_PATH })),
+      ...secrets.filter((hit) => keptPaths.has(hit.path)),
+    ],
+    redactedCount:
+      headerRedaction.count +
+      kept.reduce((sum, file) => sum + (redactedByPath.get(file.path) ?? 0), 0),
     output: packed.output,
   };
 }
@@ -202,6 +223,8 @@ export interface SplitPackOptions {
   tree?: boolean;
   /** Text prepended to every part, exactly like a one-shot pack. */
   header?: string;
+  /** Redact secrets in the header. Defaults to true, like a one-shot pack. */
+  redact?: boolean;
 }
 
 /**
@@ -227,8 +250,12 @@ export function splitPack(files: PackedFile[], options: SplitPackOptions): PackP
     throw new Error("header must be a string");
   }
   const treeEnabled = options.tree !== false;
+  const redact = options.redact ?? true;
+  // Every part repeats the header, so every part must be redacted on its own:
+  // splitPack is public and may be called with raw text.
+  const header = redact ? redactSecrets(options.header ?? "").text : (options.header ?? "");
   const renderPart = (part: PackedFile[]) =>
-    renderPack(part, treeEnabled, format, options.root, options.header ?? "");
+    renderPack(part, treeEnabled, format, options.root, header);
   const toPart = (chosen: PackedFile[]): PackPart => {
     const rendered = renderPart(chosen);
     return {

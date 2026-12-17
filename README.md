@@ -458,7 +458,7 @@ A model window is smaller than a big repository, so a pack can be written as a s
 ctxpack . --max-tokens 400000 --split-tokens 60000 -o context.md
 ```
 
-`--out` names the series: this writes `context.1.md`, `context.2.md`, … and no `context.md`. Every part is a complete pack (header, tree of its own files, attribution) within its own `--split-tokens` budget, in every format, so each one can be pasted on its own. `--max-tokens` still caps the whole pack, files keep their rank order, and a single file larger than the part budget gets a part to itself instead of being dropped. The JSON `--summary` lists the parts under `parts`, `--dry-run` prints the plan, and parts from a previous run are never packed into the next one. Once the new series is written, the tail of a previous, larger series is removed (only files whose content is recognizably ctxpack output; a same-named user file is left alone).
+`--out` names the series: this writes `context.1.md`, `context.2.md`, … and no `context.md`. Every part is a complete pack (header, tree of its own files, attribution) within its own `--split-tokens` budget, in every format, so each one can be pasted on its own. `--max-tokens` still caps the whole pack, files keep their rank order, and a single file larger than the part budget gets a part to itself instead of being dropped. The JSON `--summary` lists the parts under `parts`, `--dry-run` prints the plan, and parts from a previous run are never packed into the next one, even when it writes a single file. Once the new series is written, the tail of a previous, larger series is removed (only files whose content is recognizably ctxpack output; a same-named user file is left alone).
 
 ## Secret redaction
 

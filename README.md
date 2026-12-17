@@ -531,6 +531,8 @@ For CI, `--fail-on-secrets` exits `1` when a secret-like string is in a kept fil
 
 If a packed file itself contains `` ``` ``, ctxpack lengthens the fence (```` ````, then longer) so the pack stays valid markdown. XML and JSON formats do not have this problem.
 
+File names are display text too: a path may legally contain a newline, tab, or another control character, so the tree and the markdown headings show them escaped (`\n`, `\t`, `\u001b`) instead of letting one entry become several lines.
+
 ## Output formats
 
 **markdown** — headings + fenced code. Best for ChatGPT / Copilot paste.

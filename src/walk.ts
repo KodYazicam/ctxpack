@@ -457,6 +457,27 @@ function looksBinary(buf: Buffer): boolean {
   return weird / sample.length > 0.3;
 }
 
+/**
+ * A path can contain any byte except NUL and `/` on POSIX, including a
+ * newline. The tree and markdown headings are line-oriented display text, so
+ * control characters are shown escaped instead of breaking them into extra
+ * lines.
+ */
+export function displayPath(path: string): string {
+  return path.replace(/[\u0000-\u001f\u007f]/g, (ch) => {
+    switch (ch) {
+      case "\n":
+        return "\\n";
+      case "\r":
+        return "\\r";
+      case "\t":
+        return "\\t";
+      default:
+        return `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    }
+  });
+}
+
 export function buildTree(paths: string[]): string {
   // Null-prototype nodes keep `__proto__`, `constructor`, and friends as
   // ordinary keys; a plain object would walk into Object.prototype and write
@@ -479,7 +500,7 @@ function renderTree(node: Record<string, unknown>, prefix: string): string[] {
   names.forEach((name, index) => {
     const last = index === names.length - 1;
     const branch = last ? "└── " : "├── ";
-    lines.push(`${prefix}${branch}${name}`);
+    lines.push(`${prefix}${branch}${displayPath(name)}`);
     const child = node[name] as Record<string, unknown>;
     if (Object.keys(child).length > 0) {
       const next = prefix + (last ? "    " : "│   ");

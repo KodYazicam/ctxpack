@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { estimateTokens } from "./tokens.js";
 import { redactSecrets, findSecrets, type SecretHit } from "./secrets.js";
 import { filterSecretFiles } from "./secret-files.js";
-import { walkFiles, buildTree, type FileEntry, type SkippedPath } from "./walk.js";
+import { walkFiles, buildTree, displayPath, type FileEntry, type SkippedPath } from "./walk.js";
 
 export type OutputFormat = "markdown" | "xml" | "json";
 
@@ -409,26 +409,6 @@ function render(input: {
     );
   }
   return parts.join("\n");
-}
-
-/**
- * A path can contain any byte except NUL and `/` on POSIX, including a
- * newline. In a markdown heading a newline would start a new section, so
- * control characters are shown escaped instead.
- */
-function displayPath(path: string): string {
-  return path.replace(/[\u0000-\u001f\u007f]/g, (ch) => {
-    switch (ch) {
-      case "\n":
-        return "\\n";
-      case "\r":
-        return "\\r";
-      case "\t":
-        return "\\t";
-      default:
-        return `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`;
-    }
-  });
 }
 
 function langFromPath(path: string): string {

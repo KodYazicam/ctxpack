@@ -296,6 +296,7 @@ describe("pack", () => {
     writeFileSync(join(dir, "weird\nname.txt"), "y\n");
     writeFileSync(join(dir, "tab\tname.txt"), "z\n");
     writeFileSync(join(dir, "c1\u009bname.txt"), "w\n");
+    writeFileSync(join(dir, "evil\u202Etxt.ts"), "v\n");
     const markdown = pack({ root: dir, format: "markdown", tree: false });
     expect(markdown.output).toContain("## weird\\nname.txt");
     expect(markdown.output).not.toContain("## weird\nname.txt");
@@ -304,6 +305,10 @@ describe("pack", () => {
     // shows them escaped instead of handing them to the terminal.
     expect(markdown.output).toContain("## c1\\u009bname.txt");
     expect(markdown.output).not.toContain("\u009b");
+    // A bidi override reorders the rest of the line, so the displayed name
+    // would not be the packed one (Trojan Source).
+    expect(markdown.output).toContain("## evil\\u202etxt.ts");
+    expect(markdown.output).not.toContain("\u202e");
     const xml = pack({ root: dir, format: "xml", tree: false });
     expect(xml.output).toContain('path="weird&#10;name.txt"');
     expect(xml.output).toContain('path="tab&#9;name.txt"');

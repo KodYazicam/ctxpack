@@ -5,10 +5,16 @@
  * cursor, retitle the window, or hide text. C1 controls (U+0080–U+009F) are
  * included: ECMA-48 gives them the same meaning as the ESC sequences (CSI is
  * U+009B, OSC is U+009D), and terminals such as WezTerm, tmux, and screen act
- * on them, so a UTF-8 encoded C1 is an escape too.
+ * on them, so a UTF-8 encoded C1 is an escape too. Bidi controls (U+202E and
+ * the rest of the Unicode Bidi_Control set) are escaped as well: they reorder
+ * the text around them, so a crafted file name can display as a different
+ * name in a terminal, an editor, or the chat window the pack is pasted into
+ * (the Trojan Source class, CVE-2021-42574).
  */
 export function escapeControlChars(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, (ch) => {
+  return text.replace(
+    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+    (ch) => {
     switch (ch) {
       case "\n":
         return "\\n";

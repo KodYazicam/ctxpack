@@ -102,6 +102,36 @@ const CASES: Case[] = [
     files: ["a", "[a/b].txt", "x", "xy", "n", "[[:nope:]x]"],
   },
   {
+    name: "a reversed range matches only its start",
+    patterns: ["[z-a].txt", "[c-a].md"],
+    files: ["z.txt", "a.txt", "m.txt", "-.txt", "c.md", "a.md", "b.md", "d.md"],
+  },
+  {
+    name: "a range end is consumed and the previous member resets",
+    patterns: ["[0--]", "[a-c-e]"],
+    files: ["-", "0", "1", "a", "b", "c", "d", "e"],
+  },
+  {
+    name: "an escaped member inside a class",
+    patterns: ["[\\]]", "[a\\-z]"],
+    files: ["]", "a", "-", "z", "b", "az"],
+  },
+  {
+    name: "a bracket without a posix suffix falls back to a literal",
+    patterns: ["[a[:]b]"],
+    files: ["a", "[", ":", "]", "b", "ab"],
+  },
+  {
+    name: "a trailing escape aborts the whole pattern",
+    patterns: ["x\\"],
+    files: ["x\\", "x", "xy", "xx\\"],
+  },
+  {
+    name: "an inherited object name is not a posix class",
+    patterns: ["[[:constructor:]]", "[[:__proto__:]]"],
+    files: ["a", "[", "c", "o", "n"],
+  },
+  {
     name: "a CRLF ignore file and a final line that ends in CR",
     patterns: ["a.txt\r", "b.txt\r\nc.txt\r "],
     files: ["a.txt", "b.txt", "b.txt\r", "c.txt", "c.txt\r", "keep.txt"],
@@ -170,6 +200,7 @@ const FUZZ_PATTERNS = [
   "/foo/bar", "foo/**/x.ts", "!/src/keep.ts", "src/**/keep.ts", "**/deep/**",
   "\\[ab].txt", "sub/[a/b].txt", "**/a.txt", "!**/a.txt", "docs/**", "!docs/a.txt",
   "?.txt", "??.txt", "[é]", "é.md", "é/**", "!é/", "日*", "[!é].md",
+  "[z-a].txt", "[0--]", "[a[:]b]", "x\\",
 ];
 
 const FUZZ_FILES = [

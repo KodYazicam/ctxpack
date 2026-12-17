@@ -53,6 +53,25 @@ describe("gitignore glob compilation", () => {
     expect(isIgnored("pkg/a.log", rules, false)).toBe(true);
   });
 
+  it("matches git for reversed ranges and a dangling escape", () => {
+    // git tests the range start as a literal, then the reversed range itself
+    // matches nothing: [z-a] is z, not a-z.
+    const range = rulesFrom("[z-a].txt\n");
+    expect(isIgnored("z.txt", range, false)).toBe(true);
+    expect(isIgnored("a.txt", range, false)).toBe(false);
+    expect(isIgnored("m.txt", range, false)).toBe(false);
+
+    // A trailing backslash escapes nothing, and git aborts the pattern.
+    const dangling = rulesFrom("x\\\n");
+    expect(isIgnored("x\\", dangling, false)).toBe(false);
+    expect(isIgnored("x", dangling, false)).toBe(false);
+  });
+
+  it("does not crash on a posix class named after an inherited object member", () => {
+    const rules = rulesFrom("[[:constructor:]]\n[[:__proto__:]]\n");
+    expect(isIgnored("a.txt", rules, false)).toBe(false);
+  });
+
   it("applies directory-only rules to directories, not same-named files", () => {
     const rules = rulesFrom("dist/\n");
     expect(isIgnored("dist", rules, true)).toBe(true);

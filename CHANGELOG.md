@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Ignore patterns are evaluated with git's own bracket-expression rules:
+  a reversed range (`[z-a]`) matches only its start, a range end is consumed
+  and is not a member on its own, `prev_ch` resets after a range or a POSIX
+  class, a `[` that does not open a valid `[:name:]` is a literal member, and
+  a dangling escape aborts the pattern instead of matching a backslash. A
+  class named after an inherited object member (`[[:constructor:]]`) is now an
+  unknown class instead of a crash.
+  ([#175](https://github.com/KodYazicam/ctxpack/issues/175))
+
 ## [1.7.0] - 2026-12-16
 
 A feature, performance, correctness, and security release. The composite

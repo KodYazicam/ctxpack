@@ -36,7 +36,15 @@ const PEM_PRIVATE_KEY =
  * still accepting `_`/`-`/`.` separators.
  */
 const SENSITIVE_KEY_WORD = "api[_-]?key|secret|password|passwd|token|auth";
-const SENSITIVE_KEY_BODY = `[A-Za-z0-9_.-]*(?<![A-Za-z])(?:${SENSITIVE_KEY_WORD})(?![A-Za-z])[A-Za-z0-9_.-]*`;
+/**
+ * The run after the sensitive word is bounded. When no separator follows, the
+ * engine retries the trailing class from every occurrence of the word, which
+ * is quadratic on a line like `password.password…` (180 KB took 27 seconds).
+ * A real key name is far shorter than this cap, and the leading run stays
+ * unbounded so a key after a long dotted run is still found.
+ */
+const SENSITIVE_KEY_SUFFIX_MAX = 128;
+const SENSITIVE_KEY_BODY = `[A-Za-z0-9_.-]*(?<![A-Za-z])(?:${SENSITIVE_KEY_WORD})(?![A-Za-z])[A-Za-z0-9_.-]{0,${SENSITIVE_KEY_SUFFIX_MAX}}`;
 
 /** Values that name a secret instead of holding one. */
 export function isPlaceholderSecret(value: string): boolean {

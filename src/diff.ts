@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { estimateTokens } from "./tokens.js";
 import { pack } from "./pack.js";
 import { compareCodeUnits } from "./order.js";
+import { displayPath } from "./walk.js";
 
 export interface SnapshotFile {
   path: string;
@@ -242,15 +243,15 @@ function signed(value: number): string {
 /** Human-readable report. */
 export function formatDiff(diff: SnapshotDiff): string {
   const lines = [
-    `before  ${diff.before.root}  files=${diff.before.files}  tokens≈${diff.before.tokens}`,
-    `after   ${diff.after.root}  files=${diff.after.files}  tokens≈${diff.after.tokens}`,
+    `before  ${displayPath(diff.before.root)}  files=${diff.before.files}  tokens≈${diff.before.tokens}`,
+    `after   ${displayPath(diff.after.root)}  files=${diff.after.files}  tokens≈${diff.after.tokens}`,
     `delta   files=${signed(diff.fileDelta)}  tokens≈${signed(diff.tokenDelta)}`,
     "",
   ];
-  for (const file of diff.added) lines.push(`added    ${file.path}  +${file.afterTokens}`);
-  for (const file of diff.removed) lines.push(`removed  ${file.path}  -${file.beforeTokens}`);
+  for (const file of diff.added) lines.push(`added    ${displayPath(file.path)}  +${file.afterTokens}`);
+  for (const file of diff.removed) lines.push(`removed  ${displayPath(file.path)}  -${file.beforeTokens}`);
   for (const file of diff.changed) {
-    lines.push(`changed  ${file.path}  ${file.beforeTokens} → ${file.afterTokens}`);
+    lines.push(`changed  ${displayPath(file.path)}  ${file.beforeTokens} → ${file.afterTokens}`);
   }
   if (!diff.added.length && !diff.removed.length && !diff.changed.length) {
     lines.push("no changes");

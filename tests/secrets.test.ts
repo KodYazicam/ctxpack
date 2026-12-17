@@ -73,6 +73,14 @@ describe("scanSecrets defaultIgnores", () => {
 });
 
 describe("ctxpack secrets command", () => {
+  it("escapes control characters in a reported path", () => {
+    const root = project({ "sec\nret.txt": SECRET });
+    const { code, stdout } = capture(["secrets", root]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("sec\\nret.txt:1");
+    expect(stdout).not.toContain("sec\nret.txt:1");
+  });
+
   it("prints one redacted line per hit", () => {
     const root = project({ "src/config.ts": SECRET, "README.md": "# clean\n" });
     const { code, stdout } = capture(["secrets", root]);

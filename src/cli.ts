@@ -4,7 +4,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 import { pack, splitPack, type OutputFormat, type PackPart } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
-import { diffSnapshots, formatDiff, readSnapshot } from "./diff.js";
+import { diffSnapshots, formatDiff, readSnapshotPair } from "./diff.js";
 import { collectStats, formatStats } from "./stats.js";
 import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
 import { formatSarif } from "./sarif.js";
@@ -553,10 +553,8 @@ function runDiff(argv: string[]): number {
       allowSecretFiles,
     };
     if (allowSecretFiles) warnSecretFiles();
-    const diff = diffSnapshots(
-      readSnapshot(resolve(paths[0]), options),
-      readSnapshot(resolve(paths[1]), options),
-    );
+    const { before, after } = readSnapshotPair(resolve(paths[0]), resolve(paths[1]), options);
+    const diff = diffSnapshots(before, after);
     process.stdout.write(json ? `${JSON.stringify(diff, null, 2)}\n` : formatDiff(diff));
     return 0;
   } catch (error) {

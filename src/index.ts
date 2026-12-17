@@ -26,6 +26,7 @@ export {
   diffSnapshots,
   formatDiff,
   readSnapshot,
+  readSnapshotPair,
   type FileChange,
   type FileStatus,
   type Snapshot,

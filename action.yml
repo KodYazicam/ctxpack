@@ -186,7 +186,10 @@ runs:
           args+=(--split-tokens "$INPUT_SPLIT_TOKENS")
         fi
         if [[ -n "$INPUT_HEADER" ]]; then
-          args+=(--header "$INPUT_HEADER")
+          # --header=value, not --header value: a header is free text and may
+          # start with "-" (a bullet list, for example), which the CLI would
+          # reject as a missing value.
+          args+=("--header=$INPUT_HEADER")
         fi
         # The CLI loads ctxpack.config.json from the packed path unless told
         # otherwise; --no-config wins over an explicit --config, like the CLI.
@@ -210,7 +213,9 @@ runs:
           while IFS= read -r glob; do
             glob="$(printf '%s' "$glob" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
             if [[ -n "$glob" ]]; then
-              args+=("$flag" "$glob")
+              # Inline form: a glob may start with "-", which the CLI would
+              # otherwise reject as a missing value.
+              args+=("$flag=$glob")
             fi
           done < <(printf '%s\n' "$raw" | tr ',' '\n')
         }

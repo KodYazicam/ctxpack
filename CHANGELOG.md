@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The composite action passes `header` and glob inputs in the
+  `--flag=value` form, so a value that starts with `-` (a bullet-list
+  header, a `-generated/**` glob) is no longer rejected as a missing value.
+  ([#181](https://github.com/KodYazicam/ctxpack/issues/181))
 - Ancestor ignore files are read like git's pruned walk: a `.gitignore`
   below an ignored directory is never loaded, so it cannot re-include
   anything, and a negation that matches a leading directory (`!foo/`) keeps

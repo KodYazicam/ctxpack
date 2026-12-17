@@ -83,18 +83,21 @@ describe("ctxpack secrets command", () => {
 
   it("escapes control characters in a reported snippet", () => {
     const root = project({
-      "evil.txt": "password=supersecretvalue123 \u001b[31mred\u001b[0m \u001b]0;title\u0007\n",
+      "evil.txt": "password=supersecretvalue123 \u001b[31mred\u001b[0m \u009b31mred\u009b[0m \u001b]0;title\u0007\n",
     });
     const { code, stdout } = capture(["secrets", root]);
     expect(code).toBe(0);
     // The escape is shown as text, so a scanned repository cannot drive the
     // terminal that prints the report.
     expect(stdout).toContain("\\u001b[31mred\\u001b[0m");
+    expect(stdout).toContain("\\u009b31mred\\u009b[0m");
     expect(stdout).not.toContain("\u001b");
+    expect(stdout).not.toContain("\u009b");
     expect(stdout).not.toContain("\u0007");
     // The structured form is the same display snippet, not a second copy of
     // the raw line.
     expect(scanSecrets({ root }).hits[0]?.snippet).not.toContain("\u001b");
+    expect(scanSecrets({ root }).hits[0]?.snippet).not.toContain("\u009b");
   });
 
   it("prints one redacted line per hit", () => {

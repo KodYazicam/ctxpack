@@ -1153,6 +1153,15 @@ describe("buildTree", () => {
     expect(tree).toContain("hasOwnProperty");
     expect(tree).toContain("own.txt");
   });
+
+  it("escapes control characters so one entry stays one line", () => {
+    const tree = buildTree(["weird\nname.txt", "tab\tname.txt", "src/c\rr.ts"]);
+    expect(tree).toContain("weird\\nname.txt");
+    expect(tree).toContain("tab\\tname.txt");
+    expect(tree).toContain("c\\rr.ts");
+    // src + its file + the two root files: four lines, no entry split in two.
+    expect(tree.split("\n")).toHaveLength(4);
+  });
 });
 
 describe("walkFiles include globs", () => {

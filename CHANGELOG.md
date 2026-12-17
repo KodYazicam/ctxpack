@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The repository tree escapes control characters in file and directory
+  names (`\n`, `\t`, …), so a path with a newline stays one line instead of
+  breaking the tree into fake entries. Markdown headings already escaped
+  them; the tree (and therefore every format that embeds it) now does too.
 - The `--header` text is redacted like file content: a secret pasted into an
   instruction no longer reaches the output in any format, and it is reported
   to `--fail-on-secrets` and the MCP stats instead of bypassing them.

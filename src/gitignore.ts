@@ -783,17 +783,30 @@ export function isIgnored(relPath: string, rules: IgnoreRule[], isDir: boolean):
 }
 
 /**
+ * The positive rule that finally excludes a path, or null when the last match
+ * is a negation (or nothing matched). This is [isExcluded] plus the reason,
+ * for diagnostics: the walker reports the pattern it skipped.
+ */
+export function exclusionRule(
+  relPath: string,
+  rules: IgnoreRule[],
+  isDir: boolean,
+): IgnoreRule | null {
+  const normalized = relPath.split(sep).join("/");
+  let matched: IgnoreRule | null = null;
+  for (const rule of rules) {
+    if (matchesRule(rule, normalized, isDir, false)) matched = rule;
+  }
+  return matched !== null && !matched.negated ? matched : null;
+}
+
+/**
  * Traversal-faithful ignore check used by the walker. Each path is judged on
  * its own segments; an ancestor directory was already skipped when a rule
  * matched it, so a positive rule must not exclude descendants a second time.
  */
 export function isExcluded(relPath: string, rules: IgnoreRule[], isDir: boolean): boolean {
-  const normalized = relPath.split(sep).join("/");
-  let excluded = false;
-  for (const rule of rules) {
-    if (matchesRule(rule, normalized, isDir, false)) excluded = !rule.negated;
-  }
-  return excluded;
+  return exclusionRule(relPath, rules, isDir) !== null;
 }
 
 export function toRelative(root: string, abs: string): string {

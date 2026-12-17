@@ -67,6 +67,8 @@ describe("secret-file denylist", () => {
     ]);
     expect(cli.code).toBe(0);
     expect(cli.errors).not.toContain("keep    .env");
+    // The reason is visible instead of the file silently vanishing.
+    expect(cli.errors).toContain("skip    .env  (secret file)");
   });
 
   it("blocks a secret file that an ignore negation or include tries to bring back", () => {

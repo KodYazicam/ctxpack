@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { estimateTokens } from "./tokens.js";
 import { redactSecrets, findSecrets, type SecretHit } from "./secrets.js";
 import { filterSecretFiles } from "./secret-files.js";
-import { walkFiles, buildTree, type FileEntry } from "./walk.js";
+import { walkFiles, buildTree, type FileEntry, type SkippedPath } from "./walk.js";
 
 export type OutputFormat = "markdown" | "xml" | "json";
 
@@ -28,6 +28,12 @@ export interface PackOptions {
    * model. It counts against the token budget like any other output.
    */
   header?: string;
+  /**
+   * Diagnostic hook for every path the pack skips (ignore rules, the
+   * secret-file denylist, binary detection, include/onlyPaths filters, …).
+   * The CLI uses it for `--verbose`; the pack itself is unchanged.
+   */
+  onSkip?: (skip: SkippedPath) => void;
 }
 
 export interface PackedFile {
@@ -112,8 +118,10 @@ export function pack(options: PackOptions): PackResult {
       maxFileBytes: options.maxFileBytes,
       skipPaths: options.skipPaths,
       onlyPaths: options.onlyPaths,
+      onSkip: options.onSkip,
     }),
     options.allowSecretFiles,
+    (file) => options.onSkip?.({ path: file.path, reason: "secret" }),
   );
 
   const secrets: Array<SecretHit & { path: string }> = [];

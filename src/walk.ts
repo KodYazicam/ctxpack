@@ -13,7 +13,7 @@ import { normalizeListedPath } from "./pathlist.js";
 import {
   compileIgnorePatterns,
   defaultIgnoreRules,
-  isExcluded,
+  exclusionRule,
   isIncluded,
   loadAncestorIgnoreRules,
   loadIgnoreRules,
@@ -80,6 +80,33 @@ export interface WalkOptions {
    * or `*` is matched as-is. An empty array keeps nothing.
    */
   onlyPaths?: string[];
+  /**
+   * Diagnostic hook: called once for every path the walk skips, with the
+   * reason. A pruned directory is reported once, not per descendant. The
+   * walk itself is unchanged; the CLI uses this for `--verbose`.
+   */
+  onSkip?: (skip: SkippedPath) => void;
+}
+
+export type SkipReason =
+  | "ignored"
+  | "secret"
+  | "binary"
+  | "include"
+  | "only-paths"
+  | "skip-path"
+  | "unreadable"
+  | "outside-root"
+  | "dangling"
+  | "seen"
+  | "not-file";
+
+export interface SkippedPath {
+  /** Path relative to the walk root, `/`-separated. */
+  path: string;
+  reason: SkipReason;
+  /** The ignore pattern that excluded the path, when reason is "ignored". */
+  pattern?: string;
 }
 
 export interface FileEntry {
@@ -107,6 +134,7 @@ interface WalkContext {
   onlyPaths: Set<string> | undefined;
   files: FileEntry[];
   seen: Set<string>;
+  onSkip?: (skip: SkippedPath) => void;
   /**
    * Symlinked directories are visited after the real tree, so a directory that
    * is reachable both directly and through a link is packed under its real
@@ -163,6 +191,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     files: [],
     seen: new Set(),
     pendingLinks: [],
+    onSkip: options.onSkip,
   };
   visit(root, rules, context, rootReal);
   // Only now is every real directory marked as seen. Walking the queued links
@@ -209,18 +238,25 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
   // calls realpathSync (O(depth) syscalls) for every directory. Only symlinks
   // are resolved, and they are rare. A symlink may still point outside the
   // requested root or back into a directory we already walked; skip both.
-  if (!isWithin(context.rootReal, dirReal)) return;
-  if (context.seen.has(dirReal)) return;
+  const relDir = toRelative(context.root, dir);
+  if (!isWithin(context.rootReal, dirReal)) {
+    reportSkip(context, relDir, "outside-root");
+    return;
+  }
+  if (context.seen.has(dirReal)) {
+    reportSkip(context, relDir, "seen");
+    return;
+  }
   context.seen.add(dirReal);
 
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
   } catch {
+    reportSkip(context, relDir, "unreadable");
     return;
   }
 
-  const relDir = toRelative(context.root, dir);
   // The root .gitignore is already part of `rules`; do not load it twice.
   // Checking the already-read directory listing avoids an existsSync (a full
   // path resolution) for every directory.
@@ -243,6 +279,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
     if (entry.name === ".git") continue;
     const abs = join(dir, entry.name);
     const absReal = join(dirReal, entry.name);
+    const rel = toRelative(context.root, abs);
     // The CLI points this at its own --out / --summary file: a previous run's
     // output must not become part of the next pack. Compare both the literal
     // path and the real one the walker reports (see canonicalPath).
@@ -250,25 +287,31 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       context.skipPaths.size > 0 &&
       (context.skipPaths.has(resolve(abs)) || context.skipRealPaths.has(absReal))
     ) {
+      reportSkip(context, rel, "skip-path");
       continue;
     }
-    const rel = toRelative(context.root, abs);
     const symlink = entry.isSymbolicLink();
     let isDir = entry.isDirectory();
     if (symlink) {
       try {
         isDir = statSync(abs).isDirectory();
       } catch {
+        reportSkip(context, rel, "dangling");
         continue; // dangling link
       }
     }
-    if (isExcluded(rel, localRules, isDir)) continue;
+    const excludedBy = exclusionRule(rel, localRules, isDir);
+    if (excludedBy) {
+      reportSkip(context, rel, "ignored", excludedBy.pattern);
+      continue;
+    }
     if (isDir) {
       if (symlink) {
         let target: string;
         try {
           target = realpathSync(abs);
         } catch {
+          reportSkip(context, rel, "dangling");
           continue; // dangling link
         }
         context.pendingLinks.push({ dir: abs, rules: localRules, target });
@@ -284,23 +327,43 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       try {
         target = realpathSync(abs);
       } catch {
+        reportSkip(context, rel, "dangling");
         continue;
       }
-      if (!isWithin(context.rootReal, target)) continue;
+      if (!isWithin(context.rootReal, target)) {
+        reportSkip(context, rel, "outside-root");
+        continue;
+      }
       // Another name for the file we are about to write is still that file.
-      if (context.skipRealPaths.has(target)) continue;
+      if (context.skipRealPaths.has(target)) {
+        reportSkip(context, rel, "skip-path");
+        continue;
+      }
       linkTarget = target;
     }
-    if (context.onlyPaths && !context.onlyPaths.has(rel)) continue;
-    if (context.includeRules && !isIncluded(rel, context.includeRules)) continue;
-    if (BINARY_EXT.has(extname(entry.name).toLowerCase())) continue;
+    if (context.onlyPaths && !context.onlyPaths.has(rel)) {
+      reportSkip(context, rel, "only-paths");
+      continue;
+    }
+    if (context.includeRules && !isIncluded(rel, context.includeRules)) {
+      reportSkip(context, rel, "include");
+      continue;
+    }
+    if (BINARY_EXT.has(extname(entry.name).toLowerCase())) {
+      reportSkip(context, rel, "binary");
+      continue;
+    }
     let stat;
     try {
       stat = statSync(abs);
     } catch {
+      reportSkip(context, rel, "unreadable");
       continue;
     }
-    if (!stat.isFile()) continue;
+    if (!stat.isFile()) {
+      reportSkip(context, rel, "not-file");
+      continue;
+    }
     let raw: Buffer;
     let truncated: boolean;
     try {
@@ -308,9 +371,13 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       raw = capped.content;
       truncated = capped.truncated;
     } catch {
+      reportSkip(context, rel, "unreadable");
       continue;
     }
-    if (looksBinary(raw)) continue;
+    if (looksBinary(raw)) {
+      reportSkip(context, rel, "binary");
+      continue;
+    }
     const end = truncated ? utf8Boundary(raw, raw.length) : raw.length;
     context.files.push({
       path: rel,
@@ -321,6 +388,15 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       truncated,
     });
   }
+}
+
+function reportSkip(
+  context: WalkContext,
+  path: string,
+  reason: SkipReason,
+  pattern?: string,
+): void {
+  context.onSkip?.({ path, reason, ...(pattern === undefined ? {} : { pattern }) });
 }
 
 /**

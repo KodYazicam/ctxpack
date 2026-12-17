@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An unquoted secret assignment is redacted wherever it appears on the line,
+  not only at the end: `API_KEY=… docker run`, `TOKEN=… && deploy`, and
+  `PASSWORD=… // comment` are covered like their quoted forms, and
+  `--fail-on-secrets` now sees them. A value followed by `(`
+  (`password=getPassword()`) is still left alone.
 - The repository tree escapes control characters in file and directory
   names (`\n`, `\t`, …), so a path with a newline stays one line instead of
   breaking the tree into fake entries. Markdown headings already escaped

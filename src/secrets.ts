@@ -133,8 +133,13 @@ const PATTERNS: SecretPattern[] = [
     kind: "env-secret",
     // Same boundary as generic-secret, plus `.`/`-`: a dotted or dashed run
     // must be entered once at its start, not at every separator.
+    // The value must end at a terminator, not only at the end of the line:
+    // a shell/Docker/CI line puts a command, an operator, or a comment after
+    // the assignment (`API_KEY=… docker run`), and the quoted form is
+    // redacted there too. A value followed by `(` is an expression
+    // (`password=getPassword()`), so it is still left alone.
     regex: new RegExp(
-      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:["'\`;,\\]})]|#.*)?\\r?$)`,
+      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
       "gim",
     ),
     replace: (match, [key, separator, value]) =>

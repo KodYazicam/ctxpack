@@ -82,6 +82,23 @@ describe("secret redaction gaps", () => {
     );
   });
 
+  it("redacts an unquoted assignment followed by more code", () => {
+    const cases: Array<[string, string]> = [
+      ["DB_PASSWORD=hunter2hunter2 npm start", "DB_PASSWORD=[REDACTED] npm start"],
+      ["DB_PASSWORD=hunter2hunter2; npm start", "DB_PASSWORD=[REDACTED]; npm start"],
+      ["DB_PASSWORD=hunter2hunter2 // rotate me", "DB_PASSWORD=[REDACTED] // rotate me"],
+      ["API_KEY=abcdef123456 docker run", "API_KEY=[REDACTED] docker run"],
+      ["export TOKEN=abcdef123456 && echo ok", "export TOKEN=[REDACTED] && echo ok"],
+      ["{password: hunter2hunter2, user: admin}", "{password: [REDACTED], user: admin}"],
+    ];
+    for (const [input, expected] of cases) {
+      expect(redactSecrets(input).text, input).toBe(expected);
+    }
+    // A call is an expression, not a literal value: the value stops before
+    // "(" and is left alone.
+    expect(redactSecrets("password=getPassword()").text).toBe("password=getPassword()");
+  });
+
   it("recognizes placeholders", () => {
     for (const value of [
       "",

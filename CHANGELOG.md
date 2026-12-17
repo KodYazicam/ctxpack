@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the `--split-tokens` parts.
   ([#206](https://github.com/KodYazicam/ctxpack/pull/206), closes
   [#205](https://github.com/KodYazicam/ctxpack/issues/205))
+- A stale split part is recognized by its document shape (a top-level JSON
+  `generator`, the XML root attribute, or the markdown heading/attribution
+  pair), not by a substring anywhere in the file: a user file that merely
+  mentions ctxpack is no longer deleted after a smaller split run.
+  ([#208](https://github.com/KodYazicam/ctxpack/pull/208), closes
+  [#207](https://github.com/KodYazicam/ctxpack/issues/207))
 
 ## [1.10.0] - 2026-12-17
 

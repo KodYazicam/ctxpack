@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ancestor ignore files are read like git's pruned walk: a `.gitignore`
+  below an ignored directory is never loaded, so it cannot re-include
+  anything, and a negation that matches a leading directory (`!foo/`) keeps
+  its subtree reachable.
+  ([#177](https://github.com/KodYazicam/ctxpack/issues/177))
 - Ignore patterns are evaluated with git's own bracket-expression rules:
   a reversed range (`[z-a]`) matches only its start, a range end is consumed
   and is not a member on its own, `prev_ch` resets after a range or a POSIX

@@ -351,4 +351,30 @@ describe("walker honours ignores from outside the packed root", () => {
     expect(ours).toEqual(["keep.txt"]);
     expect(ours).toEqual(gitIgnoredAwareFiles(root));
   });
+
+  it("stops at an ignored ancestor: its .gitignore is never read", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-ancestor-prune-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    writeFileSync(join(repoRoot, ".gitignore"), "pkg/\n");
+    writeTree(repoRoot, ["pkg/.gitignore", "pkg/app/keep.txt", "pkg/app/other.txt"]);
+    // git prunes pkg/ before reading this file, so the negation re-includes
+    // nothing: an ignored ancestor hides its whole subtree.
+    writeFileSync(join(repoRoot, "pkg", ".gitignore"), "!app/\n");
+
+    const root = join(repoRoot, "pkg", "app");
+    expect(walkFiles({ root })).toEqual([]);
+    expect(gitIgnoredAwareFiles(root)).toEqual([]);
+  });
+
+  it("lets a negated directory pattern keep its subtree reachable", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-ancestor-negate-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    writeFileSync(join(repoRoot, ".gitignore"), "foo/\n!foo/\n");
+    writeTree(repoRoot, ["foo/bar/keep.txt"]);
+
+    const root = join(repoRoot, "foo", "bar");
+    const ours = walkFiles({ root }).map((file) => file.path);
+    expect(ours).toEqual(["keep.txt"]);
+    expect(ours.sort()).toEqual(gitIgnoredAwareFiles(root));
+  });
 });

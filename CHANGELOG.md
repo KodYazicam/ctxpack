@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ranking recognizes the dependency manifests, build configuration, and source
+  extensions of every common ecosystem, not only the four original manifests:
+  `pom.xml`, `Gemfile`, `composer.json`, `*.csproj`, `Package.swift`,
+  `pubspec.yaml`, `mix.exs`, `build.gradle`, `Makefile`, `Dockerfile`,
+  `tsconfig.json`, and dozens of source languages now rank where they belong.
+  ([#202](https://github.com/KodYazicam/ctxpack/pull/202), closes
+  [#199](https://github.com/KodYazicam/ctxpack/issues/199))
+
 ### Fixed
 
 - Line-oriented text reports escape control characters the same way:

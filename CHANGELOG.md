@@ -5,7 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.9.0] - 2026-12-17
+
+A walker and redaction minor. `--verbose` now explains why every path was
+skipped, a truncated file ends on a complete line when a newline is cheap to
+keep, and three output fixes close gaps found in review: control characters in
+a name can no longer break the repository tree, the `--header` text is
+redacted and counted like file content, and an unquoted secret assignment is
+caught wherever it appears on the line. The MCP protocol test no longer
+depends on the optional `tiktoken` encoder.
+
+Related: [#186 - fix(pack): redact secrets in the header](https://github.com/KodYazicam/ctxpack/pull/186), [#188 - feat(walk): report why each path was skipped](https://github.com/KodYazicam/ctxpack/pull/188), [#190 - fix(walk): escape control characters in the tree](https://github.com/KodYazicam/ctxpack/pull/190), [#192 - feat(walk): end a truncated file on a complete line](https://github.com/KodYazicam/ctxpack/pull/192), [#194 - fix(mcp): don't assume the optional tiktoken encoder in the protocol test](https://github.com/KodYazicam/ctxpack/pull/194), [#196 - fix(secrets): redact an unquoted assignment that is not at the end of the line](https://github.com/KodYazicam/ctxpack/pull/196).
 
 ### Added
 
@@ -24,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   half of `--max-file-bytes`, instead of always cutting mid-line. A
   single-line file (a minified bundle) keeps the byte-boundary cut, so the
   limit still keeps almost all of its bytes.
+  ([#192](https://github.com/KodYazicam/ctxpack/pull/192), closes
+  [#191](https://github.com/KodYazicam/ctxpack/issues/191))
 
 ### Fixed
 
@@ -32,10 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PASSWORD=… // comment` are covered like their quoted forms, and
   `--fail-on-secrets` now sees them. A value followed by `(`
   (`password=getPassword()`) is still left alone.
+  ([#196](https://github.com/KodYazicam/ctxpack/pull/196), closes
+  [#195](https://github.com/KodYazicam/ctxpack/issues/195))
 - The repository tree escapes control characters in file and directory
   names (`\n`, `\t`, …), so a path with a newline stays one line instead of
   breaking the tree into fake entries. Markdown headings already escaped
   them; the tree (and therefore every format that embeds it) now does too.
+  ([#190](https://github.com/KodYazicam/ctxpack/pull/190), closes
+  [#189](https://github.com/KodYazicam/ctxpack/issues/189))
 - The `--header` text is redacted like file content: a secret pasted into an
   instruction no longer reaches the output in any format, and it is reported
   to `--fail-on-secrets` and the MCP stats instead of bypassing them.
@@ -43,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   redacts its own copy of the header.
   ([#186](https://github.com/KodYazicam/ctxpack/pull/186), closes
   [#185](https://github.com/KodYazicam/ctxpack/issues/185))
+
+**Full changelog:** [v1.8.0...v1.9.0](https://github.com/KodYazicam/ctxpack/compare/v1.8.0...v1.9.0)
 
 ## [1.8.0] - 2026-12-17
 

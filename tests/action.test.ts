@@ -132,11 +132,16 @@ describe("composite action", () => {
 
   it("passes --header only when set", () => {
     const plain = runAction();
-    expect(plain.args).not.toContain("--header");
+    expect(plain.args?.some((arg) => arg.startsWith("--header"))).toBe(false);
     const withHeader = runAction({ INPUT_HEADER: "Review this diff for bugs." });
     expect(withHeader.status).toBe(0);
-    expect(withHeader.args).toContain("--header");
-    expect(withHeader.args).toContain("Review this diff for bugs.");
+    expect(withHeader.args).toContain("--header=Review this diff for bugs.");
+  });
+
+  it("passes a header that starts with a dash", () => {
+    const run = runAction({ INPUT_HEADER: "- Review this diff" });
+    expect(run.status).toBe(0);
+    expect(run.args).toContain("--header=- Review this diff");
   });
 
   it("passes the git-aware filters only when set", () => {
@@ -218,20 +223,26 @@ describe("composite action", () => {
     const run = runAction({ INPUT_INCLUDE: "src/**, README.md", INPUT_IGNORE: "*.test.ts" });
     expect(run.status).toBe(0);
     const args = run.args as string[];
-    expect(args.filter((arg) => arg === "--include")).toHaveLength(2);
-    expect(args).toContain("src/**");
-    expect(args).toContain("README.md");
-    expect(args).toContain("--ignore");
-    expect(args).toContain("*.test.ts");
+    expect(args.filter((arg) => arg.startsWith("--include="))).toHaveLength(2);
+    expect(args).toContain("--include=src/**");
+    expect(args).toContain("--include=README.md");
+    expect(args).toContain("--ignore=*.test.ts");
+  });
+
+  it("passes a glob that starts with a dash", () => {
+    const run = runAction({ INPUT_INCLUDE: "-generated/**", INPUT_IGNORE: "-*.tmp" });
+    expect(run.status).toBe(0);
+    expect(run.args).toContain("--include=-generated/**");
+    expect(run.args).toContain("--ignore=-*.tmp");
   });
 
   it("passes --ignore-file entries", () => {
     const run = runAction({ INPUT_IGNORE_FILE: ".ctxignore, rules/extra.ignore" });
     expect(run.status).toBe(0);
     const args = run.args as string[];
-    expect(args.filter((arg) => arg === "--ignore-file")).toHaveLength(2);
-    expect(args).toContain(".ctxignore");
-    expect(args).toContain("rules/extra.ignore");
+    expect(args.filter((arg) => arg.startsWith("--ignore-file="))).toHaveLength(2);
+    expect(args).toContain("--ignore-file=.ctxignore");
+    expect(args).toContain("--ignore-file=rules/extra.ignore");
   });
 
   it("passes a config file, and --no-config wins over it", () => {
@@ -256,8 +267,8 @@ describe("composite action", () => {
     const run = runAction({ INPUT_FILES_FROM: "pr-files.txt, generated/list.txt" });
     expect(run.status).toBe(0);
     const args = run.args as string[];
-    expect(args.filter((arg) => arg === "--files-from")).toHaveLength(2);
-    expect(args).toContain("pr-files.txt");
-    expect(args).toContain("generated/list.txt");
+    expect(args.filter((arg) => arg.startsWith("--files-from="))).toHaveLength(2);
+    expect(args).toContain("--files-from=pr-files.txt");
+    expect(args).toContain("--files-from=generated/list.txt");
   });
 });

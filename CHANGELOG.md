@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The composite action passes `header` and glob inputs in the
+  `--flag=value` form, so a value that starts with `-` (a bullet-list
+  header, a `-generated/**` glob) is no longer rejected as a missing value.
+  ([#181](https://github.com/KodYazicam/ctxpack/issues/181))
 - The numbered parts of a previous split run are never packed, even when the
   next run writes a single file: they are outputs, not source. A numbered file
   whose content is not ctxpack output is still packed.

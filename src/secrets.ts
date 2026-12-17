@@ -1,3 +1,5 @@
+import { escapeControlChars } from "./escape.js";
+
 export interface SecretHit {
   line: number;
   kind: string;
@@ -246,5 +248,7 @@ function snippetFor(line: string): string {
     regex.lastIndex = 0;
     redacted = redacted.replace(regex, REDACTED);
   }
-  return redacted.length <= 80 ? redacted : `${redacted.slice(0, 77)}...`;
+  // Escape after shortening: an escape sequence is longer than the character
+  // it replaces, and cutting one in half would be worse than a longer line.
+  return escapeControlChars(redacted.length <= 80 ? redacted : `${redacted.slice(0, 77)}...`);
 }

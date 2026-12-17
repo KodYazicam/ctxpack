@@ -3,7 +3,7 @@ import { assertRoot } from "./pack.js";
 import { filterSecretFiles } from "./secret-files.js";
 import { findSecrets } from "./secrets.js";
 import { estimateTokens } from "./tokens.js";
-import { walkFiles } from "./walk.js";
+import { walkFiles, displayPath } from "./walk.js";
 
 export interface StatsOptions {
   root: string;
@@ -114,8 +114,15 @@ export function collectStats(options: StatsOptions): RepoStats {
 
 /** Human-readable report, mirroring the `ctxpack stats` output. */
 export function formatStats(stats: RepoStats): string {
+  // Paths and extensions come from the filesystem (or a JSON pack), so a
+  // control character is shown escaped: one entry stays one line.
+  const byExtension = stats.byExtension.map((entry) => ({
+    ...entry,
+    extension: displayPath(entry.extension),
+  }));
+  const largest = stats.largest.map((entry) => ({ ...entry, path: displayPath(entry.path) }));
   const lines = [
-    `root      ${stats.root}`,
+    `root      ${displayPath(stats.root)}`,
     `files     ${stats.files}`,
     `bytes     ${stats.bytes}`,
     `tokens≈   ${stats.tokens}`,
@@ -123,25 +130,25 @@ export function formatStats(stats: RepoStats): string {
     "",
     "by extension:",
   ];
-  if (stats.byExtension.length === 0) {
+  if (byExtension.length === 0) {
     lines.push("  (no files)");
   } else {
-    const extWidth = Math.max(...stats.byExtension.map((entry) => entry.extension.length));
-    const filesWidth = Math.max(...stats.byExtension.map((entry) => String(entry.files).length));
-    const bytesWidth = Math.max(...stats.byExtension.map((entry) => String(entry.bytes).length));
-    for (const entry of stats.byExtension) {
+    const extWidth = Math.max(...byExtension.map((entry) => entry.extension.length));
+    const filesWidth = Math.max(...byExtension.map((entry) => String(entry.files).length));
+    const bytesWidth = Math.max(...byExtension.map((entry) => String(entry.bytes).length));
+    for (const entry of byExtension) {
       lines.push(
         `  ${entry.extension.padEnd(extWidth)}  ${String(entry.files).padStart(filesWidth)} files  ${String(entry.bytes).padStart(bytesWidth)} bytes  tokens≈${entry.tokens}`,
       );
     }
   }
   lines.push("", "largest files:");
-  if (stats.largest.length === 0) {
+  if (largest.length === 0) {
     lines.push("  (no files)");
   } else {
-    const tokensWidth = Math.max(...stats.largest.map((entry) => String(entry.tokens).length));
-    const bytesWidth = Math.max(...stats.largest.map((entry) => String(entry.bytes).length));
-    for (const entry of stats.largest) {
+    const tokensWidth = Math.max(...largest.map((entry) => String(entry.tokens).length));
+    const bytesWidth = Math.max(...largest.map((entry) => String(entry.bytes).length));
+    for (const entry of largest) {
       lines.push(
         `  tokens≈${String(entry.tokens).padStart(tokensWidth)}  ${String(entry.bytes).padStart(bytesWidth)} bytes  ${entry.path}`,
       );

@@ -548,6 +548,31 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("keep");
   });
 
+  it("escapes control characters in the verbose keep and skip lines", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-verbose-name-"));
+    writeFileSync(join(root, "weird\nname.txt"), "x\n");
+    writeFileSync(join(root, "evil\nskip.txt"), "y\n");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "--dry-run", "--verbose", "--ignore", "evil?skip.txt"]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+    expect(errors.some((line) => line.startsWith("keep    weird\\nname.txt  tokens≈"))).toBe(true);
+    expect(
+      errors.some((line) => line.startsWith("skip    evil\\nskip.txt  (ignored by evil?skip.txt)")),
+    ).toBe(true);
+    // One entry is one line: the name was not split at the newline.
+    expect(errors.some((line) => line.startsWith("name.txt"))).toBe(false);
+    expect(errors.some((line) => line.startsWith("skip.txt"))).toBe(false);
+  });
+
   it("reads extra ignore globs from --ignore-file", () => {
     const root = fixture();
     const file = join(root, "ctx.ignore");

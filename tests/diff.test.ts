@@ -215,6 +215,18 @@ describe("diffSnapshots", () => {
     expect(diffSnapshots(before, after).changed).toHaveLength(1);
     expect(diffSnapshots(before, before).unchanged).toBe(1);
   });
+
+  it("escapes control characters in the formatted report", () => {
+    const file = (path: string) => ({ path, content: "x", tokens: 1, size: 1 });
+    const before = { root: "before\nroot", tokens: 1, files: [file("a\nb.ts")] };
+    const after = { root: "after", tokens: 1, files: [file("c\td.ts")] };
+    const report = formatDiff(diffSnapshots(before, after));
+    expect(report).toContain("before  before\\nroot");
+    expect(report).toContain("removed  a\\nb.ts");
+    expect(report).toContain("added    c\\td.ts");
+    // One entry is one line: the raw newline never reaches the report.
+    expect(report).not.toContain("a\nb.ts");
+  });
 });
 
 describe("ctxpack diff command", () => {

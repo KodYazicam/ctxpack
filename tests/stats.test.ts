@@ -294,4 +294,21 @@ describe("formatStats", () => {
     });
     expect(text).toContain("(no files)");
   });
+
+  it("escapes control characters in paths and extensions", () => {
+    const text = formatStats({
+      root: "/tmp/a\nb",
+      files: 1,
+      bytes: 4,
+      tokens: 2,
+      secrets: 0,
+      byExtension: [{ extension: ".\nts", files: 1, bytes: 4, tokens: 2 }],
+      largest: [{ path: "src/a\nb.ts", bytes: 4, tokens: 2 }],
+    });
+    expect(text).toContain("root      /tmp/a\\nb");
+    expect(text).toContain(".\\nts");
+    expect(text).toContain("src/a\\nb.ts");
+    // One entry is one line: neither the extension nor the path splits.
+    expect(text.split("\n").filter((line) => line.includes("b.ts"))).toHaveLength(1);
+  });
 });

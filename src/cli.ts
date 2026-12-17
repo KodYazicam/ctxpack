@@ -12,7 +12,7 @@ import { splitIgnoreLines } from "./gitignore.js";
 import { combinePathFilters, readPathLists } from "./pathlist.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
-import type { SkippedPath } from "./walk.js";
+import { displayPath, type SkippedPath } from "./walk.js";
 
 function help(): string {
   return `
@@ -760,7 +760,7 @@ function runStats(argv: string[]): number {
 
 function formatSecrets(result: ScanSecretsOutput): string {
   const lines = [
-    `root      ${result.root ?? "<text>"}`,
+    `root      ${displayPath(result.root ?? "<text>")}`,
     `files     ${result.scannedFiles}`,
     `secrets   ${result.count}`,
     "",
@@ -769,7 +769,7 @@ function formatSecrets(result: ScanSecretsOutput): string {
     lines.push("no secret-like strings found");
   } else {
     for (const hit of result.hits) {
-      lines.push(`${hit.path}:${hit.line}  ${hit.kind}  ${hit.snippet}`);
+      lines.push(`${displayPath(hit.path)}:${hit.line}  ${hit.kind}  ${hit.snippet}`);
     }
     if (result.truncated) {
       lines.push("", "... more hit(s) not shown; raise --limit to see them");
@@ -997,7 +997,7 @@ function warnSecretFiles(): void {
 function describeSkip(skip: SkippedPath): string {
   switch (skip.reason) {
     case "ignored":
-      return `ignored by ${skip.pattern ?? "an ignore rule"}`;
+      return `ignored by ${skip.pattern === undefined ? "an ignore rule" : displayPath(skip.pattern)}`;
     case "secret":
       return "secret file";
     case "binary":
@@ -1022,7 +1022,7 @@ function describeSkip(skip: SkippedPath): string {
 }
 
 function reportSkip(skip: SkippedPath): void {
-  console.error(`skip    ${skip.path}  (${describeSkip(skip)})`);
+  console.error(`skip    ${displayPath(skip.path)}  (${describeSkip(skip)})`);
 }
 
 export function run(argv: string[]): number {
@@ -1218,10 +1218,10 @@ export function run(argv: string[]): number {
 
   if (args.verbose || args.dryRun) {
     for (const file of result.files) {
-      console.error(`keep    ${file.path}  tokens≈${file.tokens}`);
+      console.error(`keep    ${displayPath(file.path)}  tokens≈${file.tokens}`);
     }
     for (const file of result.dropped) {
-      console.error(`drop    ${file.path}  tokens≈${file.tokens}`);
+      console.error(`drop    ${displayPath(file.path)}  tokens≈${file.tokens}`);
     }
   }
 
@@ -1248,7 +1248,7 @@ export function run(argv: string[]): number {
       const plan = split;
       plan.parts.forEach((part, index) => {
         console.error(
-          `part ${index + 1}/${plan.parts.length}  ${plan.paths[index]}  files=${part.files.length}  tokens≈${part.tokens}`,
+          `part ${index + 1}/${plan.parts.length}  ${displayPath(plan.paths[index])}  files=${part.files.length}  tokens≈${part.tokens}`,
         );
       });
     }
@@ -1262,7 +1262,7 @@ export function run(argv: string[]): number {
       const partPath = split.paths[index];
       if (!writeOutput(partPath, part.output)) return 1;
       console.error(
-        `wrote ${partPath}  part ${index + 1}/${split.parts.length}  files=${part.files.length}  tokens≈${part.tokens}`,
+        `wrote ${displayPath(partPath)}  part ${index + 1}/${split.parts.length}  files=${part.files.length}  tokens≈${part.tokens}`,
       );
     }
     // A smaller series leaves the tail of the previous one behind. They are
@@ -1273,7 +1273,7 @@ export function run(argv: string[]): number {
       if (written.has(stale) || !isCtxpackPart(stale)) continue;
       try {
         unlinkSync(stale);
-        console.error(`removed ${stale}`);
+        console.error(`removed ${displayPath(stale)}`);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.error(`ctxpack: cannot remove stale part ${stale}: ${message}`);
@@ -1283,7 +1283,7 @@ export function run(argv: string[]): number {
   } else if (out) {
     const outPath = resolve(out);
     if (!writeOutput(outPath, result.output)) return 1;
-    console.error(`wrote ${outPath}  ${summary}`);
+    console.error(`wrote ${displayPath(outPath)}  ${summary}`);
   } else {
     process.stdout.write(result.output);
     if (process.stdout.isTTY) {
@@ -1319,7 +1319,7 @@ export function run(argv: string[]): number {
       2,
     )}\n`;
     if (!writeOutput(summaryPath, body)) return 1;
-    console.error(`wrote ${summaryPath}`);
+    console.error(`wrote ${displayPath(summaryPath)}`);
   }
 
   return reportSecrets() ? 1 : 0;

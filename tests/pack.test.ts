@@ -295,10 +295,15 @@ describe("pack", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-odd-name-"));
     writeFileSync(join(dir, "weird\nname.txt"), "y\n");
     writeFileSync(join(dir, "tab\tname.txt"), "z\n");
+    writeFileSync(join(dir, "c1\u009bname.txt"), "w\n");
     const markdown = pack({ root: dir, format: "markdown", tree: false });
     expect(markdown.output).toContain("## weird\\nname.txt");
     expect(markdown.output).not.toContain("## weird\nname.txt");
     expect(markdown.output).toContain("## tab\\tname.txt");
+    // C1 controls are escape introducers too (U+009B is CSI): display text
+    // shows them escaped instead of handing them to the terminal.
+    expect(markdown.output).toContain("## c1\\u009bname.txt");
+    expect(markdown.output).not.toContain("\u009b");
     const xml = pack({ root: dir, format: "xml", tree: false });
     expect(xml.output).toContain('path="weird&#10;name.txt"');
     expect(xml.output).toContain('path="tab&#9;name.txt"');

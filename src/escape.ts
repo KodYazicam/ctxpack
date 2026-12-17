@@ -2,10 +2,13 @@
  * Line-oriented display text: a control character is escaped instead of being
  * sent to the terminal. Paths and snippets come from untrusted repositories,
  * where a newline can forge an extra log line and an ANSI escape can move the
- * cursor, retitle the window, or hide text.
+ * cursor, retitle the window, or hide text. C1 controls (U+0080–U+009F) are
+ * included: ECMA-48 gives them the same meaning as the ESC sequences (CSI is
+ * U+009B, OSC is U+009D), and terminals such as WezTerm, tmux, and screen act
+ * on them, so a UTF-8 encoded C1 is an escape too.
  */
 export function escapeControlChars(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f]/g, (ch) => {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, (ch) => {
     switch (ch) {
       case "\n":
         return "\\n";

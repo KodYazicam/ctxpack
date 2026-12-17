@@ -182,6 +182,23 @@ describe("walkFiles truncation", () => {
     expect(file.content).toBe("hello world");
   });
 
+  it("ends a truncated file on a complete line when a newline fits", () => {
+    const root = temp("ctxpack-lines-");
+    writeFileSync(join(root, "lines.txt"), "first line\nsecond line\nthird line\n");
+    // 28 bytes end inside the third line; the newline at 22 is in the second half.
+    const [file] = walkFiles({ root, maxFileBytes: 28 });
+    expect(file.truncated).toBe(true);
+    expect(file.content).toBe("first line\nsecond line\n");
+  });
+
+  it("keeps the byte cut when a line boundary would cost most of the cap", () => {
+    const root = temp("ctxpack-short-first-");
+    writeFileSync(join(root, "min.txt"), `a\n${"b".repeat(100)}`);
+    // The only newline is at byte 1: cutting there would keep almost nothing.
+    const [file] = walkFiles({ root, maxFileBytes: 50 });
+    expect(file.content).toBe(`a\n${"b".repeat(48)}`);
+  });
+
   it("rejects an invalid maxFileBytes", () => {
     const root = temp("ctxpack-maxbytes-");
     writeFileSync(join(root, "a.txt"), "a");

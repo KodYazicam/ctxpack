@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#188](https://github.com/KodYazicam/ctxpack/pull/188), closes
   [#187](https://github.com/KodYazicam/ctxpack/issues/187))
 
+### Changed
+
+- A truncated file ends on a complete line when a newline falls in the second
+  half of `--max-file-bytes`, instead of always cutting mid-line. A
+  single-line file (a minified bundle) keeps the byte-boundary cut, so the
+  limit still keeps almost all of its bytes.
+
 ### Fixed
 
 - The `--header` text is redacted like file content: a secret pasted into an

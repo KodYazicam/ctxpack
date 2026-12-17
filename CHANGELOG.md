@@ -5,7 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.10.1] - 2026-12-17
+
+A diff and display-safety patch. Five fixes close the gaps found in review: `ctxpack diff` no longer packs the JSON pack that lives inside the directory it compares, `--out` and `--summary` are compared as real files instead of spellings, a stale split part is recognized by its document shape instead of a substring, and display text escapes the C1 and bidi controls so a hostile file name cannot drive a terminal or display as a different name (Trojan Source).
+
+Related: [#214 - fix(escape): escape bidi controls in display text](https://github.com/KodYazicam/ctxpack/pull/214), [#212 - fix(diff): do not pack the JSON pack a directory is compared with](https://github.com/KodYazicam/ctxpack/pull/212), [#210 - fix(escape): escape C1 controls in display text](https://github.com/KodYazicam/ctxpack/pull/210), [#208 - fix(cli): recognize a stale split part by its document shape](https://github.com/KodYazicam/ctxpack/pull/208), [#206 - fix(cli): compare --out and --summary as files, not spellings](https://github.com/KodYazicam/ctxpack/pull/206).
 
 ### Fixed
 

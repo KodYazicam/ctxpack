@@ -67,6 +67,15 @@ describe("splitForEncoding", () => {
     }
   });
 
+  it("stays linear on one long line without a newline", () => {
+    // The newline search used to run on the whole text, rescanning everything
+    // before the chunk start: 8 MB took seconds and quadrupled with the size.
+    const text = "x".repeat(8_000_000);
+    const started = performance.now();
+    expect(splitForEncoding(text).join("")).toBe(text);
+    expect(performance.now() - started).toBeLessThan(2000);
+  }, 30_000);
+
   it("rejects a size that is not a positive integer", () => {
     expect(() => splitForEncoding("x", 0)).toThrow(/positive integer/);
     expect(() => splitForEncoding("x", -1)).toThrow(/positive integer/);

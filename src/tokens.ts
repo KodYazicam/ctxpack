@@ -74,8 +74,11 @@ export function splitForEncoding(text: string, size = ENCODE_CHUNK): string[] {
   while (start < text.length) {
     let end = Math.min(start + size, text.length);
     if (end < text.length) {
-      const newline = text.lastIndexOf("\n", end - 1);
-      if (newline > start + size / 2) end = newline + 1;
+      // Search only inside this chunk: lastIndexOf on the whole text rescans
+      // everything before `start` when the chunk has no newline, which is
+      // quadratic on one long line (a minified bundle, a base64 blob).
+      const newline = text.slice(start, end).lastIndexOf("\n");
+      if (newline > size / 2) end = start + newline + 1;
       // Never split a surrogate pair across two chunks. Step back when there
       // is room, otherwise forward: with a size of 1 stepping back would land
       // on the chunk start, return an empty chunk, and never advance.

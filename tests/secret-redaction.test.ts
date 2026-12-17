@@ -138,6 +138,16 @@ describe("secret redaction gaps", () => {
     expect(performance.now() - started).toBeLessThan(2000);
   }, 120_000);
 
+  it("stays linear on repeated key words without a separator", () => {
+    // The unbounded run after the word was retried from every occurrence when
+    // no `:`/`=` followed: this 450 KB line took minutes.
+    const text = "password.".repeat(50_000);
+    const started = performance.now();
+    expect(findSecrets(text)).toEqual([]);
+    expect(redactSecrets(text).count).toBe(0);
+    expect(performance.now() - started).toBeLessThan(2000);
+  }, 120_000);
+
   it("still finds a key after a long run", () => {
     const line = "a.".repeat(50_000);
     expect(kinds(`${line}API_KEY=abcdef123456`)).toContain("env-secret");

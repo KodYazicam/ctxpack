@@ -5,30 +5,42 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-17
+
+A secrets and walker-correctness minor. Redaction now covers more credential
+formats found in real repositories (HashiCorp Vault tokens, Azure SAS keys,
+Discord webhook URLs, Slack session tokens), and four fixes align ignore
+handling with git's own semantics, keep a previous split run's parts out of
+the next pack, and let dash-prefixed values survive the composite action.
+
+Related: [#176 - fix(gitignore): match git's bracket-expression semantics exactly](https://github.com/KodYazicam/ctxpack/pull/176), [#178 - fix(walk): read ancestor ignores like git's pruned walk](https://github.com/KodYazicam/ctxpack/pull/178), [#180 - fix(cli): never pack the parts of a previous split run](https://github.com/KodYazicam/ctxpack/pull/180), [#182 - fix(action): pass header and globs inline so dash values survive](https://github.com/KodYazicam/ctxpack/pull/182), [#184 - feat(secrets): cover Vault, Azure SAS, Discord webhooks, Slack sessions](https://github.com/KodYazicam/ctxpack/pull/184).
 
 ### Added
 
 - Secret redaction covers HashiCorp Vault tokens (`hvs.`, `hvb.`, `hvr.`),
   Azure SAS keys (`SharedAccessKey=`), Discord webhook URLs, and Slack
   session tokens (`xoxc-`, `xoxd-`).
-  ([#183](https://github.com/KodYazicam/ctxpack/issues/183))
+  ([#184](https://github.com/KodYazicam/ctxpack/pull/184), closes
+  [#183](https://github.com/KodYazicam/ctxpack/issues/183))
 
 ### Fixed
 
 - The composite action passes `header` and glob inputs in the
   `--flag=value` form, so a value that starts with `-` (a bullet-list
   header, a `-generated/**` glob) is no longer rejected as a missing value.
-  ([#181](https://github.com/KodYazicam/ctxpack/issues/181))
+  ([#182](https://github.com/KodYazicam/ctxpack/pull/182), closes
+  [#181](https://github.com/KodYazicam/ctxpack/issues/181))
 - The numbered parts of a previous split run are never packed, even when the
   next run writes a single file: they are outputs, not source. A numbered file
   whose content is not ctxpack output is still packed.
-  ([#179](https://github.com/KodYazicam/ctxpack/issues/179))
+  ([#180](https://github.com/KodYazicam/ctxpack/pull/180), closes
+  [#179](https://github.com/KodYazicam/ctxpack/issues/179))
 - Ancestor ignore files are read like git's pruned walk: a `.gitignore`
   below an ignored directory is never loaded, so it cannot re-include
   anything, and a negation that matches a leading directory (`!foo/`) keeps
   its subtree reachable.
-  ([#177](https://github.com/KodYazicam/ctxpack/issues/177))
+  ([#178](https://github.com/KodYazicam/ctxpack/pull/178), closes
+  [#177](https://github.com/KodYazicam/ctxpack/issues/177))
 - Ignore patterns are evaluated with git's own bracket-expression rules:
   a reversed range (`[z-a]`) matches only its start, a range end is consumed
   and is not a member on its own, `prev_ch` resets after a range or a POSIX
@@ -36,7 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a dangling escape aborts the pattern instead of matching a backslash. A
   class named after an inherited object member (`[[:constructor:]]`) is now an
   unknown class instead of a crash.
-  ([#175](https://github.com/KodYazicam/ctxpack/issues/175))
+  ([#176](https://github.com/KodYazicam/ctxpack/pull/176), closes
+  [#175](https://github.com/KodYazicam/ctxpack/issues/175))
+
+**Full changelog:** [v1.7.0...v1.8.0](https://github.com/KodYazicam/ctxpack/compare/v1.7.0...v1.8.0)
 
 ## [1.7.0] - 2026-12-16
 

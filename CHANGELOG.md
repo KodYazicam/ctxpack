@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Secret-report snippets escape control characters (`\n`, `\t`, `\u001b`) like
+  displayed paths, so a scanned repository cannot send ANSI escapes to the
+  terminal that prints the report.
+  ([#203](https://github.com/KodYazicam/ctxpack/pull/203), closes
+  [#200](https://github.com/KodYazicam/ctxpack/issues/200))
 - Line-oriented text reports escape control characters the same way:
   `--verbose` keep/drop/skip lines, the `secrets` hit list, `stats`, and
   `diff` print a path with a newline or tab as `\n` / `\t`, so one entry is

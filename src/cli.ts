@@ -10,6 +10,7 @@ import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
 import { formatSarif } from "./sarif.js";
 import { splitIgnoreLines } from "./gitignore.js";
 import { combinePathFilters, readPathLists } from "./pathlist.js";
+import { sameFile } from "./samefile.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 import { displayPath, type SkippedPath } from "./walk.js";
@@ -1131,9 +1132,10 @@ export function run(argv: string[]): number {
     console.error("--split-tokens requires --out");
     return 1;
   }
-  // The summary is written after the pack, so the same path would silently
-  // replace the context file with the stats JSON.
-  if (out !== undefined && summaryFile !== undefined && resolve(out) === resolve(summaryFile)) {
+  // The summary is written after the pack, so the same file would silently
+  // replace the context file with the stats JSON. Compare the real files, not
+  // the spellings: a symlink or a hard link defeats resolve() equality.
+  if (out !== undefined && summaryFile !== undefined && sameFile(out, summaryFile)) {
     console.error("--out and --summary must point at different files");
     return 1;
   }
@@ -1213,7 +1215,7 @@ export function run(argv: string[]): number {
       console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
-    if (summaryFile !== undefined && split.paths.includes(resolve(summaryFile))) {
+    if (summaryFile !== undefined && split.paths.some((path) => sameFile(path, summaryFile))) {
       console.error("--summary must not point at one of the split part files");
       return 1;
     }

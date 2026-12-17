@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The numbered parts of a previous split run are never packed, even when the
+  next run writes a single file: they are outputs, not source. A numbered file
+  whose content is not ctxpack output is still packed.
+  ([#179](https://github.com/KodYazicam/ctxpack/issues/179))
 - Ancestor ignore files are read like git's pruned walk: a `.gitignore`
   below an ignored directory is never loaded, so it cannot re-include
   anything, and a negation that matches a leading directory (`!foo/`) keeps

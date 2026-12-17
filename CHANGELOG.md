@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A JSON pack that lives inside the directory it is compared with is no
+  longer packed into that side: `ctxpack diff . pack.json` reports no
+  changes instead of a phantom removed file and a skewed token delta
+  (two directories are still compared as before).
+  ([#212](https://github.com/KodYazicam/ctxpack/pull/212), closes
+  [#211](https://github.com/KodYazicam/ctxpack/issues/211))
 - Display text escapes the C1 controls (`U+0080–U+009F`) as well as C0 and
   DEL: a file name or secret snippet carrying `U+009B` (CSI) or `U+009D`
   (OSC) cannot drive a terminal that acts on UTF-8 encoded C1.

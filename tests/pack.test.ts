@@ -1280,6 +1280,26 @@ describe("split output CLI", () => {
     }
   });
 
+  it("does not pack the parts of a previous split into a later single-file run", () => {
+    const root = fixture();
+    const out = join(root, "pack.md");
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "40"]));
+    const parts = readdirSync(root).filter((name) => /^pack\.\d+\.md$/.test(name));
+    expect(parts.length).toBeGreaterThan(1);
+    // Shares the series naming scheme, but it is the user's file.
+    writeFileSync(join(root, "pack.99.md"), "my own notes\n");
+
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000"]));
+    const single = readFileSync(out, "utf8");
+    for (const name of parts) {
+      expect(single).not.toContain(`## ${name}`);
+      // A single-file run leaves the superseded series on disk.
+      expect(existsSync(join(root, name))).toBe(true);
+    }
+    // Only recognized ctxpack output is skipped: a user file is still packed.
+    expect(single).toContain("## pack.99.md");
+  });
+
   it("removes the parts of a previous, larger run but not unrelated files", () => {
     const root = fixture();
     const out = join(root, "pack.md");

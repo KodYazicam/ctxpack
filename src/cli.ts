@@ -1131,9 +1131,11 @@ export function run(argv: string[]): number {
   }
 
   // Parts written by a previous split run: outputs, not source. They are
-  // skipped from this pack and, once the new series is on disk, removed.
+  // skipped from this pack even when it writes a single file, and a split run
+  // removes the ones it did not rewrite. Only content that is recognizably
+  // ctxpack output counts, so a user file with a numbered name is still packed.
   const staleParts =
-    splitTokens !== undefined && out !== undefined ? stalePartPaths(out) : [];
+    out !== undefined ? stalePartPaths(out).filter((path) => isCtxpackPart(path)) : [];
 
   let result: ReturnType<typeof pack>;
   try {

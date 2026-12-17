@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A pruned directory is one line, not one per descendant, and the library
   exposes the same information through the `onSkip` option of `walkFiles()`
   and `pack()`.
-  ([#187](https://github.com/KodYazicam/ctxpack/issues/187))
+  ([#188](https://github.com/KodYazicam/ctxpack/pull/188), closes
+  [#187](https://github.com/KodYazicam/ctxpack/issues/187))
 
 ### Fixed
 

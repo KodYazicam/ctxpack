@@ -75,7 +75,7 @@ Pasting a zip into a chat window dumps `node_modules`, lockfiles, binaries, and 
 - estimates tokens of the **rendered** pack (fences + tree + attribution count against the budget)
 - redacts AWS, GitHub, OpenAI (`sk-` / `sk-proj-` / `sk-svcacct-`), Anthropic, Stripe, Slack, and PEM private keys
 - emits **markdown**, **xml** (Anthropic-style), or **json**
-- ranks README / `package.json` / `src/` higher than tests and docs so the budget is spent on the files a model actually needs
+- ranks README, dependency manifests, build files, and `src/` higher than tests and docs so the budget is spent on the files a model actually needs
 - `--dry-run --verbose` prints the keep/drop plan and why each walked path was skipped, without writing a file
 
 ## Requirements
@@ -444,7 +444,7 @@ Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII so
 
 `--header <text>` (config `header`, Action `header`, MCP `header`) prepends your own instruction or note to the pack: raw text before the generated intro in markdown, a `<header>` element in XML, and a `header` field in JSON. It counts against the same budget, and it is redacted like file content: a token pasted into an instruction is replaced with `[REDACTED]`, and `--fail-on-secrets` still stops on it (each split part redacts the header too).
 
-Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops and the reason every other path was skipped.
+Priority (high → low): README, dependency manifests (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `pom.xml`, `Gemfile`, `composer.json`, `*.csproj`, `Package.swift`, …), `src/` / `lib/`, `index.*`, build and tool config (`Makefile`, `Dockerfile`, `tsconfig.json`, …), source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops and the reason every other path was skipped.
 
 A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`. Use `--max-file-bytes <n>` to change the limit; truncation never splits a multi-byte UTF-8 character, and when a newline falls in the second half of the limit it ends on that complete line instead of mid-line (a single-line file keeps the byte-boundary cut, so a minified bundle still keeps almost all of its bytes).
 

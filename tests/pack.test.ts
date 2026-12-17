@@ -360,6 +360,61 @@ describe("pack", () => {
     ]);
   });
 
+  it("ranks the manifests, build files, and source of every ecosystem", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-rank-manifests-"));
+    const write = (rel: string, body: string) => {
+      const abs = join(dir, rel);
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, body);
+    };
+    // Identical content and size: only the path rules can separate them.
+    const body = "x = 1\n";
+    const manifests = [
+      "pom.xml",
+      "Gemfile",
+      "composer.json",
+      "Cargo.toml",
+      "app/Foo.csproj",
+      "Package.swift",
+      "requirements-dev.txt",
+      "build.gradle.kts",
+      "pubspec.yaml",
+    ];
+    for (const manifest of manifests) write(manifest, body);
+    write("Makefile", body);
+    write("Dockerfile", body);
+    write("tsconfig.json", body);
+    write("README.md", body);
+    write("plain.rb", body);
+    write("plain.cs", body);
+    write("Main.kt", body);
+    const order = pack({ root: dir, maxTokens: 20_000, tree: false }).files.map((file) => file.path);
+    const rank = (path: string): number => {
+      const index = order.indexOf(path);
+      expect(index, `${path} should be packed`).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    // A manifest outranks plain source of any language. A manifest that is
+    // also source (Package.swift, build.gradle.kts) stacks both boosts, so the
+    // README comparison uses the plain manifests only.
+    const plainManifests = ["pom.xml", "Gemfile", "composer.json", "Cargo.toml", "requirements-dev.txt", "pubspec.yaml"];
+    for (const manifest of manifests) {
+      for (const source of ["plain.rb", "plain.cs", "Main.kt"]) {
+        expect(rank(manifest)).toBeLessThan(rank(source));
+      }
+    }
+    for (const manifest of plainManifests) {
+      expect(rank("README.md")).toBeLessThan(rank(manifest));
+    }
+    // Build files outrank plain source too, but stay below a manifest.
+    for (const build of ["Makefile", "Dockerfile", "tsconfig.json"]) {
+      expect(rank(build)).toBeLessThan(rank("plain.rb"));
+      expect(rank("pom.xml")).toBeLessThan(rank(build));
+    }
+    // A nested manifest is ranked like the root one, not like a random file.
+    expect(rank("app/Foo.csproj")).toBeLessThan(rank("plain.rb"));
+  });
+
   it("emits xml and json", () => {
     const root = fixture();
     const xml = pack({ root, format: "xml", tree: false });

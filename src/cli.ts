@@ -94,9 +94,12 @@ Examples:
   ctxpack . --dry-run --verbose
 
 How ranking works:
-  README, package.json / pyproject.toml / Cargo.toml / go.mod, then src/ and
-  lib/, then index.* and source extensions. Tests and docs rank lower. Large
-  files are penalized so a 2 MB generated dump does not eat the budget.
+  README, dependency manifests (package.json, pyproject.toml, Cargo.toml,
+  go.mod, pom.xml, Gemfile, composer.json, *.csproj, Package.swift, …), then
+  src/ and lib/, then index.*, build and tool config (Makefile, Dockerfile,
+  tsconfig.json, …), and source files of every common language. Tests and
+  docs rank lower. Large files are penalized so a 2 MB generated dump does not
+  eat the budget.
 
 How gitignore works:
   Built-in skips (node_modules, .git, dist, lockfiles) plus the root

@@ -62,17 +62,32 @@ export interface PackResult {
  */
 const HEADER_PATH = "<header>";
 
+/**
+ * Dependency manifests describe what a project is and needs. The pattern is
+ * case-insensitive because ecosystem names are (`Cargo.toml`, `Gemfile`,
+ * `Package.swift`), and it matches at any depth like the README rule: a
+ * monorepo package's manifest matters as much as the root's.
+ */
+const MANIFEST =
+  /(^|\/)(?:package\.json|deno\.jsonc?|pyproject\.toml|setup\.py|setup\.cfg|pipfile|requirements(?:[-.][^/]*)?\.txt|cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|build\.sbt|gemfile|[^/]+\.gemspec|composer\.json|[^/]+\.(?:cs|fs|vb)proj|[^/]+\.sln|package\.swift|pubspec\.yaml|mix\.exs|[^/]+\.cabal|stack\.yaml|deps\.edn|project\.clj|flake\.nix)$/i;
+
+/** Build and tool configuration: how the project is compiled and run. */
+const BUILD_CONFIG =
+  /(^|\/)(?:makefile|gnumakefile|justfile|cmakelists\.txt|meson\.build|dockerfile|containerfile|(?:docker-)?compose\.ya?ml|tsconfig(?:\.[^/]+)?\.json)$/i;
+
+/** Source files of the languages a repository is likely to be written in. */
+const SOURCE_EXT =
+  /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|py|go|rs|java|kt|kts|swift|cs|rb|php|c|h|cc|cpp|cxx|hpp|scala|clj|hs|ml|lua|pl|r|jl|zig|dart|ex|exs|vue|svelte|astro|sql|sh|bash)$/i;
+
 const PRIORITY_BOOST: Array<{ test: (p: string) => boolean; boost: number }> = [
   { test: (p) => /(^|\/)readme(\.[a-z]+)?$/i.test(p), boost: 8 },
-  { test: (p) => /(^|\/)package\.json$/.test(p), boost: 7 },
-  { test: (p) => /(^|\/)pyproject\.toml$/.test(p), boost: 7 },
-  { test: (p) => /(^|\/)cargo\.toml$/.test(p), boost: 7 },
-  { test: (p) => /(^|\/)go\.mod$/.test(p), boost: 7 },
+  { test: (p) => MANIFEST.test(p), boost: 7 },
   // Every directory rule matches at any depth: a monorepo package's src/ is
   // as much source as the root's, exactly like the README and manifest rules.
   { test: (p) => /(^|\/)(?:src|lib)\//.test(p), boost: 5 },
   { test: (p) => /(^|\/)index\.[a-z]+$/.test(p), boost: 4 },
-  { test: (p) => /\.(ts|tsx|js|jsx|py|go|rs|java)$/.test(p), boost: 3 },
+  { test: (p) => BUILD_CONFIG.test(p), boost: 4 },
+  { test: (p) => SOURCE_EXT.test(p), boost: 3 },
   { test: (p) => /(^|\/)tests?\//.test(p), boost: 1 },
   { test: (p) => /(^|\/)docs\//.test(p), boost: 1 },
 ];

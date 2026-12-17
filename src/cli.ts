@@ -12,6 +12,7 @@ import { splitIgnoreLines } from "./gitignore.js";
 import { combinePathFilters, readPathLists } from "./pathlist.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
+import type { SkippedPath } from "./walk.js";
 
 function help(): string {
   return `
@@ -78,7 +79,8 @@ Options:
       --since <ref>        Only pack files changed since a git ref
       --staged             Only pack staged files (combine with --since)
       --dry-run            Print the keep/drop plan to stderr; write nothing
-      --verbose            List every kept and dropped path on stderr
+      --verbose            List kept, dropped, and skipped paths with reasons
+                           on stderr
       --summary <file>     Write a JSON stats summary (files, tokens, redaction)
   -h, --help               Show this help
   -v, --version            Show version
@@ -991,6 +993,38 @@ function warnSecretFiles(): void {
   );
 }
 
+/** Human-readable reason for a path the walker or the pack skipped. */
+function describeSkip(skip: SkippedPath): string {
+  switch (skip.reason) {
+    case "ignored":
+      return `ignored by ${skip.pattern ?? "an ignore rule"}`;
+    case "secret":
+      return "secret file";
+    case "binary":
+      return "binary";
+    case "include":
+      return "not in --include";
+    case "only-paths":
+      return "not in --files-from / --since";
+    case "skip-path":
+      return "output path";
+    case "unreadable":
+      return "unreadable";
+    case "outside-root":
+      return "outside the root";
+    case "dangling":
+      return "dangling symlink";
+    case "seen":
+      return "already visited (loop or duplicate)";
+    case "not-file":
+      return "not a regular file";
+  }
+}
+
+function reportSkip(skip: SkippedPath): void {
+  console.error(`skip    ${skip.path}  (${describeSkip(skip)})`);
+}
+
 export function run(argv: string[]): number {
   if (argv[0] === "diff") {
     return runDiff(argv.slice(1));
@@ -1152,6 +1186,7 @@ export function run(argv: string[]): number {
       redact,
       tree,
       header,
+      onSkip: args.verbose ? reportSkip : undefined,
       // Never pack the file we are about to write. Without this a second
       // `ctxpack . -o prompt.md` would include the first prompt.md in itself.
       // A split writes a series, so its previous parts are skipped as well.

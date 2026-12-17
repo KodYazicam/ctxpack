@@ -668,6 +668,27 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("drop");
   });
 
+  it("lists skipped paths with their reasons under --verbose", () => {
+    const root = fixture();
+    const origErr = console.error;
+    const errors: string[] = [];
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "--dry-run", "--verbose"]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+    const log = errors.join("\n");
+    expect(log).toContain("skip    node_modules  (ignored by node_modules/)");
+    expect(log).toContain("skip    secret.txt  (ignored by secret.txt)");
+    expect(log).toContain("skip    pkg/generated.ts  (ignored by generated.ts)");
+    expect(log).toContain("skip    .env  (ignored by .env)");
+  });
+
   it("writes a JSON summary file with counts and kept paths", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-summary-"));

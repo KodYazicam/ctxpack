@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, rmdirSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { walkFiles } from "../src/walk.js";
+import { walkFiles, type SkippedPath } from "../src/walk.js";
 import { compareCodeUnits } from "../src/order.js";
 
 function temp(prefix: string): string {
@@ -85,6 +85,61 @@ describe("walkFiles symlinks", () => {
     symlinkSync(join(root, "src", "real"), join(root, "alias"));
     symlinkSync(join(root, "src", "real"), join(root, "z-alias"));
     expect(walkFiles({ root }).map((file) => file.path)).toEqual(["src/real/f.txt"]);
+  });
+});
+
+describe("walkFiles skip diagnostics", () => {
+  it("reports ignored, binary, and pruned entries once", () => {
+    const root = temp("ctxpack-skips-");
+    mkdirSync(join(root, "node_modules", "dep"), { recursive: true });
+    writeFileSync(join(root, "node_modules", "dep", "index.js"), "x\n");
+    writeFileSync(join(root, ".gitignore"), "ignored.txt\n");
+    writeFileSync(join(root, "ignored.txt"), "x\n");
+    writeFileSync(join(root, "kept.ts"), "export const a = 1;\n");
+    writeFileSync(join(root, "logo.png"), "not really a png\n");
+    writeFileSync(join(root, "blob.bin"), "\0\1\2");
+
+    const skips: SkippedPath[] = [];
+    const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+    expect(files.map((file) => file.path)).toEqual([".gitignore", "kept.ts"]);
+    const byPath = new Map(skips.map((skip) => [skip.path, skip]));
+    // The pruned directory is one line, not one per descendant.
+    expect(byPath.get("node_modules")?.reason).toBe("ignored");
+    expect(byPath.get("node_modules")?.pattern).toBe("node_modules/");
+    expect(skips.filter((skip) => skip.path.startsWith("node_modules/"))).toEqual([]);
+    expect(byPath.get("ignored.txt")?.reason).toBe("ignored");
+    expect(byPath.get("ignored.txt")?.pattern).toBe("ignored.txt");
+    expect(byPath.get("logo.png")?.reason).toBe("binary");
+    expect(byPath.get("blob.bin")?.reason).toBe("binary");
+  });
+
+  it("reports filters, output paths, and link skips", () => {
+    const outside = temp("ctxpack-skips-outside-");
+    writeFileSync(join(outside, "leak.txt"), "x\n");
+    const root = temp("ctxpack-skips-links-");
+    writeFileSync(join(root, "a.ts"), "a\n");
+    writeFileSync(join(root, "b.md"), "b\n");
+    writeFileSync(join(root, "out.md"), "# pack\n");
+    mkdirSync(join(root, "pkg"));
+    writeFileSync(join(root, "pkg", "c.ts"), "c\n");
+    symlinkSync(join(root, "pkg"), join(root, "z-loop"));
+    symlinkSync(join(outside, "leak.txt"), join(root, "leak.txt"));
+    symlinkSync(join(root, "missing.txt"), join(root, "broken.txt"));
+
+    const skips: SkippedPath[] = [];
+    walkFiles({
+      root,
+      include: ["*.ts", "pkg/**"],
+      onlyPaths: ["a.ts", "b.md", "pkg/c.ts"],
+      skipPaths: [join(root, "out.md")],
+      onSkip: (skip) => skips.push(skip),
+    });
+    const reasons = new Map(skips.map((skip) => [skip.path, skip.reason]));
+    expect(reasons.get("out.md")).toBe("skip-path");
+    expect(reasons.get("b.md")).toBe("include");
+    expect(reasons.get("z-loop")).toBe("seen");
+    expect(reasons.get("leak.txt")).toBe("outside-root");
+    expect(reasons.get("broken.txt")).toBe("dangling");
   });
 });
 

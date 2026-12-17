@@ -76,7 +76,7 @@ Pasting a zip into a chat window dumps `node_modules`, lockfiles, binaries, and 
 - redacts AWS, GitHub, OpenAI (`sk-` / `sk-proj-` / `sk-svcacct-`), Anthropic, Stripe, Slack, and PEM private keys
 - emits **markdown**, **xml** (Anthropic-style), or **json**
 - ranks README / `package.json` / `src/` higher than tests and docs so the budget is spent on the files a model actually needs
-- `--dry-run --verbose` prints the keep/drop plan without writing a file
+- `--dry-run --verbose` prints the keep/drop plan and why each walked path was skipped, without writing a file
 
 ## Requirements
 
@@ -285,7 +285,7 @@ ctxpack secrets [dir] [options]
       --since <ref>        Only pack files changed since a git ref
       --staged             Only pack staged files (combine with --since)
       --dry-run            Print keep/drop to stderr; write nothing
-      --verbose            List every kept and dropped path
+      --verbose            List kept, dropped, and skipped paths with reasons
       --summary <file>     Write a JSON stats summary (files, tokens, redaction)
   -h, --help
   -v, --version            Reads version from package.json
@@ -444,7 +444,7 @@ Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII so
 
 `--header <text>` (config `header`, Action `header`, MCP `header`) prepends your own instruction or note to the pack: raw text before the generated intro in markdown, a `<header>` element in XML, and a `header` field in JSON. It counts against the same budget, and it is redacted like file content: a token pasted into an instruction is replaced with `[REDACTED]`, and `--fail-on-secrets` still stops on it (each split part redacts the header too).
 
-Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops.
+Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops and the reason every other path was skipped.
 
 A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`. Use `--max-file-bytes <n>` to change the limit; truncation never splits a multi-byte UTF-8 character.
 
@@ -617,7 +617,7 @@ A checked-in, reproducible fixture lives in [`examples/demo`](examples/demo/READ
 | Symptom | Fix |
 | --- | --- |
 | Output is huge | `--max-tokens 8000` and/or `--include src/**` |
-| Missing files | They may be gitignored (including nested), binary, or dropped by budget. `--verbose` |
+| Missing files | They may be gitignored (including nested), a secret file, binary, filtered by `--include` / `--files-from`, or dropped by budget. `--verbose` names the reason for each skipped path; `git check-ignore -v <path>` names the exact ignore rule |
 | Secrets still visible | Pattern may not match. `--ignore` that file. Never `--no-redact` in CI logs |
 | `Unknown option` | Flags are GNU-style. Put the directory first: `ctxpack ./src -o out.md` |
 | `requires a value` | The flag was followed by another flag. Pass its value, use `--flag=value`, or put `--` before a path that starts with `-` |

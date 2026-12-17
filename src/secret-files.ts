@@ -38,10 +38,13 @@ export function isSecretFile(relPath: string): boolean {
 export function filterSecretFiles<T extends { path: string; realPath?: string }>(
   files: T[],
   allowSecretFiles = false,
+  onSkip?: (file: T) => void,
 ): T[] {
   if (allowSecretFiles) return files;
-  return files.filter(
-    (file) =>
-      !isSecretFile(file.path) && (file.realPath === undefined || !isSecretFile(file.realPath)),
-  );
+  return files.filter((file) => {
+    const secret =
+      isSecretFile(file.path) || (file.realPath !== undefined && isSecretFile(file.realPath));
+    if (secret) onSkip?.(file);
+    return !secret;
+  });
 }

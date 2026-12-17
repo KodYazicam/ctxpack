@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--verbose` now reports every skipped path with a reason: ignored by a
+  pattern, secret file, binary, filtered by `--include` / `--files-from`,
+  output path, unreadable, outside the root, or a dangling/looping symlink.
+  A pruned directory is one line, not one per descendant, and the library
+  exposes the same information through the `onSkip` option of `walkFiles()`
+  and `pack()`.
+  ([#188](https://github.com/KodYazicam/ctxpack/pull/188), closes
+  [#187](https://github.com/KodYazicam/ctxpack/issues/187))
+
 ### Fixed
 
 - The `--header` text is redacted like file content: a secret pasted into an

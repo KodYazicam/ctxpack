@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  linkSync,
   mkdtempSync,
   writeFileSync,
   mkdirSync,
@@ -1069,6 +1070,57 @@ describe("cli", () => {
     expect(existsSync(same)).toBe(false);
   });
 
+  it("rejects --out and --summary that are one file through a link", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-same-link-"));
+    const real = join(dir, "real.md");
+    const dangling = join(dir, "dangling.md");
+    symlinkSync("real.md", dangling);
+    const hard = join(dir, "hard.md");
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let codes: number[];
+    try {
+      // A dangling link to the output, an existing link, and a hard link.
+      codes = [run([root, "-o", real, "--summary", dangling])];
+      writeFileSync(real, "existing\n");
+      codes.push(run([root, "-o", real, "--summary", dangling]));
+      linkSync(real, hard);
+      codes.push(run([root, "-o", real, "--summary", hard]));
+    } finally {
+      console.error = origErr;
+    }
+    expect(codes).toEqual([1, 1, 1]);
+    expect(errors.filter((line) => line.includes("must point at different files"))).toHaveLength(3);
+    // The pack was never replaced by the summary.
+    expect(readFileSync(real, "utf8")).toBe("existing\n");
+  });
+
+  it("writes a summary through a link to a different file", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-summary-link-"));
+    const out = join(dir, "ctx.md");
+    const summary = join(dir, "summary.json");
+    symlinkSync("summary.json", join(dir, "summary-link.json"));
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    let code: number;
+    try {
+      code = run([root, "-o", out, "--summary", join(dir, "summary-link.json")]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("# Context pack");
+    expect(JSON.parse(readFileSync(summary, "utf8")).files).toBeGreaterThan(0);
+  });
+
   it("reports write errors instead of throwing", () => {
     const root = fixture();
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-write-"));
@@ -1530,6 +1582,26 @@ describe("split output CLI", () => {
       run([root, "-o", out, "--split-tokens", "60", "--summary", join(dir, "ctx.1.md")]),
     ]);
     expect(codes).toEqual([1, 1, 1, 1]);
+  });
+
+  it("rejects a summary that links to a split part", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-link-"));
+    symlinkSync("ctx.1.md", join(dir, "summary.md"));
+    const { value: code } = quietly(() =>
+      run([
+        root,
+        "-o",
+        join(dir, "ctx.md"),
+        "--split-tokens",
+        "60",
+        "--summary",
+        join(dir, "summary.md"),
+      ]),
+    );
+    expect(code).toBe(1);
+    // Nothing was written: no part, no single output, no summary.
+    expect(readdirSync(dir)).toEqual(["summary.md"]);
   });
 
   it("reads splitTokens from the config file", () => {

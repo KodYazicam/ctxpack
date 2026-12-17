@@ -194,7 +194,7 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     pendingLinks: [],
     onSkip: options.onSkip,
   };
-  visit(root, rules, context, rootReal);
+  visit(root, rules, context, rootReal, true);
   // Only now is every real directory marked as seen. Walking the queued links
   // afterwards means a link can never claim a path that exists directly.
   // Visiting a queued link may queue more links, so the loop grows with it.
@@ -233,7 +233,13 @@ function canonicalPath(path: string): string {
   }
 }
 
-function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: string): void {
+function visit(
+  dir: string,
+  rules: IgnoreRule[],
+  context: WalkContext,
+  dirReal: string,
+  isRoot = false,
+): void {
   // `dirReal` is resolved incrementally by the caller: a real directory can
   // only append its name to the parent's real path, so the walk no longer
   // calls realpathSync (O(depth) syscalls) for every directory. Only symlinks
@@ -253,7 +259,15 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    // An unreadable subdirectory is a skip: the rest of the tree is still
+    // worth packing. The root the caller asked for is not optional, though:
+    // returning no files would turn a permissions problem (or a wrong path)
+    // into a successful, empty context.
+    if (isRoot) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`cannot read root directory: ${dir}: ${message}`);
+    }
     reportSkip(context, relDir, "unreadable");
     return;
   }

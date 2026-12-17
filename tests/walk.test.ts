@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, rmdirSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -437,4 +437,34 @@ describe("walkFiles onlyPaths", () => {
     // An explicit empty filter keeps nothing.
     expect(walkFiles({ root, onlyPaths: [] })).toEqual([]);
   });
+});
+
+describe("walkFiles root errors", () => {
+  it("throws when the root itself cannot be read", () => {
+    const dir = temp("ctxpack-root-file-");
+    const file = join(dir, "not-a-dir.txt");
+    writeFileSync(file, "x\n");
+    // A missing root has always returned nothing (the caller may probe); an
+    // existing root that cannot be read must not look like an empty project.
+    expect(() => walkFiles({ root: file })).toThrow(/cannot read root directory/);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "still skips an unreadable subdirectory",
+    () => {
+      const root = temp("ctxpack-root-locked-");
+      mkdirSync(join(root, "locked"));
+      writeFileSync(join(root, "locked", "x.txt"), "x\n");
+      writeFileSync(join(root, "keep.txt"), "keep\n");
+      chmodSync(join(root, "locked"), 0o000);
+      try {
+        const skips: SkippedPath[] = [];
+        const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+        expect(files.map((file) => file.path)).toEqual(["keep.txt"]);
+        expect(skips.find((skip) => skip.path === "locked")?.reason).toBe("unreadable");
+      } finally {
+        chmodSync(join(root, "locked"), 0o755);
+      }
+    },
+  );
 });

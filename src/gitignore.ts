@@ -363,7 +363,7 @@ function splitPatternSegments(line: number[]): Array<{ text: number[]; escapedBe
       continue;
     }
     if (byte === 0x5b) {
-      const parsed = parseClass(line, i);
+      const parsed = scanClass(line, i);
       if (!parsed) {
         current.push(...line.slice(i));
         break;
@@ -422,7 +422,7 @@ type GlobToken =
   | { kind: "literal"; byte: number }
   | { kind: "star" }
   | { kind: "question" }
-  | { kind: "class"; negated: boolean; ranges: Array<[number, number]> };
+  | { kind: "class"; body: number[] };
 
 // POSIX classes git's wildmatch accepts inside [...]. Ranges are ASCII: the
 // common case in ignore files, and stable across locales.
@@ -442,17 +442,20 @@ const POSIX_CLASSES: Record<string, Array<[number, number]>> = {
 };
 
 /**
- * Tokens for one path component, or null when the pattern has a malformed
- * bracket expression. git's wildmatch aborts such a pattern, so it never
- * matches anything (it is not retried as a literal `[`).
+ * Tokens for one path component, or null when git's wildmatch would abort the
+ * pattern: a dangling escape or an unterminated bracket expression. git aborts
+ * the whole match in those cases, so the pattern never matches anything (it is
+ * not retried as a literal).
  */
 function tokenize(pattern: number[]): GlobToken[] | null {
   const tokens: GlobToken[] = [];
   for (let i = 0; i < pattern.length; ) {
     const byte = pattern[i];
     if (byte === 0x5c) {
-      tokens.push({ kind: "literal", byte: i + 1 < pattern.length ? pattern[i + 1] : 0x5c });
-      i += i + 1 < pattern.length ? 2 : 1;
+      // A trailing escape has nothing to escape; git aborts the pattern.
+      if (i + 1 >= pattern.length) return null;
+      tokens.push({ kind: "literal", byte: pattern[i + 1] });
+      i += 2;
       continue;
     }
     if (byte === 0x2a) {
@@ -466,9 +469,9 @@ function tokenize(pattern: number[]): GlobToken[] | null {
       continue;
     }
     if (byte === 0x5b) {
-      const parsed = parseClass(pattern, i);
+      const parsed = scanClass(pattern, i);
       if (!parsed) return null;
-      tokens.push(parsed.token);
+      tokens.push({ kind: "class", body: parsed.body });
       i = parsed.next;
       continue;
     }
@@ -479,78 +482,52 @@ function tokenize(pattern: number[]): GlobToken[] | null {
 }
 
 /**
- * Parse a bracket expression at `start`. Returns null when it is malformed:
- * no closing `]`, or a `[:name:]` POSIX class with no `:]` or an unknown name.
- * git's wildmatch aborts the match in those cases, and the caller turns that
- * into a segment that never matches.
+ * Scan a bracket expression starting at `start` (which holds `[`) exactly like
+ * git's wildmatch: escapes, ranges, and `[:name:]` classes consume bytes in a
+ * single pass, and the expression ends at the first `]` the loop reaches. The
+ * returned body keeps the closing `]`, so [classMatches] can run the same loop
+ * for membership. Returns null where git aborts the whole pattern: an
+ * unterminated bracket expression or a dangling escape.
  */
-function parseClass(
-  pattern: number[],
-  start: number,
-): { token: GlobToken & { kind: "class" }; next: number } | null {
-  let i = start + 1;
-  let negated = false;
-  if (pattern[i] === 0x21 || pattern[i] === 0x5e) {
-    negated = true;
-    i += 1;
-  }
-  const ranges: Array<[number, number]> = [];
-  let first = true;
-  while (i < pattern.length) {
-    if (pattern[i] === 0x5d && !first) {
-      return {
-        token: { kind: "class", negated, ranges },
-        next: i + 1,
-      };
-    }
-    let byte = pattern[i];
-    i += 1;
-    if (byte === 0x5c && i < pattern.length) {
-      byte = pattern[i];
-      i += 1;
-    }
-    // [[:alpha:]]: expand a POSIX class into ranges and keep the outer loop
-    // looking at the final ']' that closes the bracket expression. A class
-    // name git does not know is malformed, not a literal `[`.
-    if (byte === 0x5b && pattern[i] === 0x3a) {
-      const end = indexOfBytes(pattern, [0x3a, 0x5d], i + 1);
-      const posix =
-        end === -1 ? undefined : POSIX_CLASSES[String.fromCharCode(...pattern.slice(i + 1, end))];
-      if (!posix) return null;
-      ranges.push(...posix);
-      i = end + 2;
-      first = false;
-      continue;
-    }
-    first = false;
-    if (i < pattern.length && pattern[i] === 0x2d && i + 1 < pattern.length && pattern[i + 1] !== 0x5d) {
-      let end = pattern[i + 1];
-      i += 2;
-      if (end === 0x5c && i < pattern.length) {
-        end = pattern[i];
-        i += 1;
+function scanClass(pattern: number[], start: number): { body: number[]; next: number } | null {
+  let p = start;
+  let pCh = pattern[++p];
+  if (pCh === undefined) return null;
+  if (pCh === 0x21 || pCh === 0x5e) pCh = pattern[++p];
+  let prevCh = 0;
+  do {
+    if (pCh === undefined) return null;
+    if (pCh === 0x5c) {
+      pCh = pattern[++p];
+      if (pCh === undefined) return null;
+    } else if (pCh === 0x2d && prevCh !== 0 && pattern[p + 1] !== undefined && pattern[p + 1] !== 0x5d) {
+      pCh = pattern[++p];
+      if (pCh === 0x5c) {
+        pCh = pattern[++p];
+        if (pCh === undefined) return null;
       }
-      ranges.push(byte <= end ? [byte, end] : [end, byte]);
-    } else {
-      ranges.push([byte, byte]);
-    }
-  }
-  return null;
-}
-
-/** First offset of `needle` in `haystack` at or after `from`, or -1. */
-function indexOfBytes(haystack: number[], needle: number[], from: number): number {
-  for (let i = from; i + needle.length <= haystack.length; i += 1) {
-    let found = true;
-    for (let j = 0; j < needle.length; j += 1) {
-      if (haystack[i + j] !== needle[j]) {
-        found = false;
-        break;
+      pCh = 0;
+    } else if (pCh === 0x5b && pattern[p + 1] === 0x3a) {
+      p += 2;
+      const s = p;
+      while (pattern[p] !== undefined && pattern[p] !== 0x5d) p += 1;
+      if (pattern[p] === undefined) return null;
+      // Without the closing ":" this was not a class: git rewinds and treats
+      // the "[" as a literal member of the surrounding expression.
+      if (p - s - 1 < 0 || pattern[p - 1] !== 0x3a) {
+        p = s - 2;
+        pCh = 0x5b;
+        prevCh = pCh;
+        pCh = pattern[++p];
+        if (pCh === 0x5d) break;
+        continue;
       }
+      pCh = 0;
     }
-    if (found) return i;
-  }
-  return -1;
+    prevCh = pCh;
+    pCh = pattern[++p];
+  } while (pCh !== 0x5d);
+  return { body: pattern.slice(start + 1, p + 1), next: p + 1 };
 }
 
 /**
@@ -571,12 +548,14 @@ function matchTokens(tokens: GlobToken[], part: Uint8Array): boolean {
       for (let j = 0; j < part.length; j += 1) {
         if (!previous[j]) continue;
         const code = part[j];
+        if (token.kind === "class") {
+          const verdict = classMatches(token.body, code);
+          if (verdict === "abort") return false;
+          if (verdict === "match") next[j + 1] = true;
+          continue;
+        }
         const matches =
-          token.kind === "question"
-            ? true
-            : token.kind === "literal"
-              ? part[j] === token.byte
-              : classMatches(token, code);
+          token.kind === "question" ? true : part[j] === token.byte;
         if (matches) next[j + 1] = true;
       }
     }
@@ -586,12 +565,63 @@ function matchTokens(tokens: GlobToken[], part: Uint8Array): boolean {
   return previous[part.length];
 }
 
-function classMatches(
-  token: { negated: boolean; ranges: Array<[number, number]> },
-  code: number,
-): boolean {
-  const inside = token.ranges.some(([low, high]) => code >= low && code <= high);
-  return token.negated ? !inside : inside;
+/**
+ * Membership of one byte in a bracket expression, transcribed from git's
+ * wildmatch: `prev_ch` is the previously seen member, a `-` after a member
+ * consumes the range end (which is then not a member on its own), a reversed
+ * range matches nothing, and a `[` that does not open a valid `[:name:]`
+ * falls back to being a literal member. An unknown POSIX class aborts the
+ * whole pattern, exactly like git.
+ */
+function classMatches(body: number[], code: number): "match" | "nomatch" | "abort" {
+  let p = 0;
+  let pCh = body[p];
+  const negated = pCh === 0x21 || pCh === 0x5e;
+  if (negated) pCh = body[++p];
+  let prevCh = 0;
+  let matched = false;
+  do {
+    if (pCh === undefined) return "abort";
+    if (pCh === 0x5c) {
+      pCh = body[++p];
+      if (pCh === undefined) return "abort";
+      if (code === pCh) matched = true;
+    } else if (pCh === 0x2d && prevCh !== 0 && body[p + 1] !== undefined && body[p + 1] !== 0x5d) {
+      pCh = body[++p];
+      if (pCh === 0x5c) {
+        pCh = body[++p];
+        if (pCh === undefined) return "abort";
+      }
+      if (code <= pCh && code >= prevCh) matched = true;
+      pCh = 0;
+    } else if (pCh === 0x5b && body[p + 1] === 0x3a) {
+      p += 2;
+      const s = p;
+      while (body[p] !== undefined && body[p] !== 0x5d) p += 1;
+      if (body[p] === undefined) return "abort";
+      if (p - s - 1 < 0 || body[p - 1] !== 0x3a) {
+        p = s - 2;
+        pCh = 0x5b;
+        if (code === pCh) matched = true;
+        prevCh = pCh;
+        pCh = body[++p];
+        if (pCh === 0x5d) break;
+        continue;
+      }
+      const name = String.fromCharCode(...body.slice(s, p - 1));
+      // Own keys only: a name like "constructor" or "__proto__" must be an
+      // unknown class (git aborts), not an inherited Object.prototype member.
+      const ranges = Object.hasOwn(POSIX_CLASSES, name) ? POSIX_CLASSES[name] : undefined;
+      if (!ranges) return "abort";
+      if (ranges.some(([low, high]) => code >= low && code <= high)) matched = true;
+      pCh = 0;
+    } else if (code === pCh) {
+      matched = true;
+    }
+    prevCh = pCh;
+    pCh = body[++p];
+  } while (pCh !== 0x5d);
+  return matched !== negated ? "match" : "nomatch";
 }
 
 /**

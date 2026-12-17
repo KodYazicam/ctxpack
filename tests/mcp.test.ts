@@ -252,8 +252,13 @@ describe("mcp protocol", () => {
         arguments: { text: "hello world" },
       });
       const estimate = estimated.result as ToolCallResult;
-      expect(estimate.content[0]?.text).toBe("2");
-      expect(estimate.structuredContent?.tokens).toBe(2);
+      // The exact count depends on the optional tiktoken encoder, which the
+      // heuristic fallback replaces when it is not installed. Assert that the
+      // tool is wired to the estimator, not a tokenizer-specific number; the
+      // estimator itself is tested in mcp.test.ts and tokens.test.ts.
+      const tokens = estimate.structuredContent?.tokens;
+      expect(tokens).toBeGreaterThan(0);
+      expect(estimate.content[0]?.text).toBe(String(tokens));
 
       const scanned = await client.request("tools/call", {
         name: "scan_secrets",

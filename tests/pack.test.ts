@@ -533,6 +533,24 @@ describe("pack", () => {
     }
   });
 
+  it("keeps a small file instead of returning an empty pack at a tight boundary", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-boundary-"));
+    mkdirSync(join(dir, "src"));
+    // The big file is optimistically kept, then the real render no longer
+    // fits and the trim removes it. The small file was dropped earlier and
+    // used to be lost, even though it fits many times over.
+    writeFileSync(join(dir, "src", "a.ts"), "export const a = 1;\n".repeat(100));
+    writeFileSync(join(dir, "b.ts"), "x\n");
+    for (let maxTokens = 700; maxTokens <= 800; maxTokens += 1) {
+      const result = pack({ root: dir, maxTokens });
+      const smallAlone = pack({ root: dir, maxTokens, onlyPaths: ["b.ts"] });
+      if (smallAlone.tokens <= maxTokens) {
+        expect(result.files.length, `maxTokens=${maxTokens}`).toBeGreaterThan(0);
+      }
+      expect(result.tokens).toBeLessThanOrEqual(maxTokens);
+    }
+  });
+
   it("throws for a missing root", () => {
     const missing = join(mkdtempSync(join(tmpdir(), "ctxpack-missing-")), "nope");
     expect(() => pack({ root: missing })).toThrow(/root does not exist/);

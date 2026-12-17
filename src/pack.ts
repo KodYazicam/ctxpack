@@ -207,6 +207,21 @@ export function pack(options: PackOptions): PackResult {
     dropped.push({ ...file, kept: false });
     packed = renderPack(kept, treeEnabled, format, options.root, header);
   }
+  // The first pass drops a file on an optimistic cost and the trim only
+  // shortens the kept prefix, so a tight budget can empty the pack while a
+  // dropped file would fit on its own. Rescue the best one instead of
+  // returning an empty pack with most of the budget unused.
+  if (kept.length === 0) {
+    for (let i = 0; i < dropped.length; i += 1) {
+      const candidate = renderPack([dropped[i]], treeEnabled, format, options.root, header);
+      if (candidate.tokens <= maxTokens) {
+        kept.push({ ...dropped[i], kept: true });
+        dropped.splice(i, 1);
+        packed = candidate;
+        break;
+      }
+    }
+  }
 
   // The result describes the pack, not every walked file: a secret (or a
   // redaction) in a file the budget dropped never reached the output.

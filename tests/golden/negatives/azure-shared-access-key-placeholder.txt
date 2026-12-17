@@ -1,0 +1,3 @@
+SharedAccessKey=<your-key>
+SharedAccessKey=your-key-here
+SharedAccessKey=changeme

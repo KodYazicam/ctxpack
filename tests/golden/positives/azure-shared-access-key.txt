@@ -1,0 +1,3 @@
+Endpoint=sb://demo.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey={{a:32}}{{b:12}}=
+===== expected =====
+Endpoint=sb://demo.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;[REDACTED]

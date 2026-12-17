@@ -28,11 +28,11 @@ Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 - SendGrid keys (`SG.…`)
 - Slack tokens and webhook URLs
 - Google API keys (`AIza…`) and OAuth client secrets (`GOCSPX-…`)
-- DigitalOcean, Supabase, Linear, Groq, Replicate, Databricks, and Doppler tokens, Tailscale keys (`tskey-…`), and age secret keys (`AGE-SECRET-KEY-…`)
+- DigitalOcean, Supabase, Linear, Groq, Replicate, Databricks, and Doppler tokens, HashiCorp Vault tokens (`hvs.`/`hvb.`/`hvr.`), Tailscale keys (`tskey-…`), and age secret keys (`AGE-SECRET-KEY-…`)
 - JWTs (`eyJ…`)
 - Telegram bot tokens
 - npm access tokens (`npm_…`)
-- Discord bot tokens, PyPI tokens (`pypi-…`), Postman API keys (`PMAK-…`), Shopify access tokens (`shpat_…`), Twilio API keys (`SK` + hex), and Azure Storage `AccountKey=` values
+- Discord bot tokens and webhook URLs, PyPI tokens (`pypi-…`), Postman API keys (`PMAK-…`), Shopify access tokens (`shpat_…`), Twilio API keys (`SK` + hex), and Azure `AccountKey=` / `SharedAccessKey=` values
 - PEM private keys
 - Generic secret-named assignments, quoted or unquoted (`password=`,
   `DB_PASSWORD=`, `password: …` in YAML, `"api_key": "…"`, `token: "…"`), with

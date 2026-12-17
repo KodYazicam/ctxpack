@@ -1,0 +1,5 @@
+xoxc-{{a:16}}-{{a:16}}-{{a:16}}-{{a:16}}
+xoxd-{{b:40}}
+===== expected =====
+[REDACTED]
+[REDACTED]

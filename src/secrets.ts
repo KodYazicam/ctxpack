@@ -59,6 +59,7 @@ const PATTERNS: SecretPattern[] = [
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
   { kind: "github-fine-grained", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
   { kind: "gitlab-token", regex: /\bgl(?:pat|ptt|rt|oas|dt|soat|cbt|ft|imt)-[A-Za-z0-9_-]{20,}\b/g },
+  { kind: "vault-token", regex: /\bhv[sbr]\.[A-Za-z0-9]{24,}\b/g },
   { kind: "openai-key", regex: /\bsk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "openai-key", regex: /\bsk-[A-Za-z0-9]{32,}\b/g },
   { kind: "anthropic-key", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
@@ -70,7 +71,11 @@ const PATTERNS: SecretPattern[] = [
   { kind: "stripe-webhook", regex: /\bwhsec_[A-Za-z0-9]{16,}\b/g },
   { kind: "sendgrid-key", regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/g },
   { kind: "slack-token", regex: /\bx(?:ox[baprs]|app)-[A-Za-z0-9-]{10,}\b/g },
+  // Session tokens (xoxc) and the cookie that accompanies them (xoxd) are
+  // cookies, not bot tokens: the d token is URL-encoded, so the class is wider.
+  { kind: "slack-token", regex: /\bxox[cd]-[A-Za-z0-9%._-]{20,}\b/g },
   { kind: "slack-webhook", regex: /\bhttps:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{10,}\b/g },
+  { kind: "discord-webhook", regex: /\bhttps:\/\/(?:[\w-]+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[A-Za-z0-9_-]{30,}/g },
   { kind: "google-api-key", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "google-oauth-secret", regex: /\bGOCSPX-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "digitalocean-token", regex: /\b(?:dop|doo)_v1_[a-f0-9]{64}\b/g },
@@ -90,6 +95,7 @@ const PATTERNS: SecretPattern[] = [
   { kind: "shopify-token", regex: /\bshp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}\b/g },
   { kind: "twilio-api-key", regex: /\bSK[0-9a-f]{32}\b/g },
   { kind: "azure-storage-key", regex: /\bAccountKey\s*=\s*[A-Za-z0-9+/]{86}==/g },
+  { kind: "azure-sas-key", regex: /\bSharedAccessKey\s*=\s*[A-Za-z0-9+/]{30,}={0,2}/g },
   { kind: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
   {
     kind: "url-password",

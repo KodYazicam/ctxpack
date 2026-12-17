@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The `--header` text is redacted like file content: a secret pasted into an
+  instruction no longer reaches the output in any format, and it is reported
+  to `--fail-on-secrets` and the MCP stats instead of bypassing them.
+  `--no-redact` keeps the text but still reports the hit, and every split part
+  redacts its own copy of the header.
+  ([#186](https://github.com/KodYazicam/ctxpack/pull/186), closes
+  [#185](https://github.com/KodYazicam/ctxpack/issues/185))
+
 ## [1.8.0] - 2026-12-17
 
 A secrets and walker-correctness minor. Redaction now covers more credential

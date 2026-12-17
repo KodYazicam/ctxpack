@@ -1169,7 +1169,7 @@ export function run(argv: string[]): number {
   let split: { parts: PackPart[]; paths: string[] } | undefined;
   if (splitTokens !== undefined && out !== undefined) {
     try {
-      const parts = splitPack(result.files, { root, maxTokens: splitTokens, format, tree, header });
+      const parts = splitPack(result.files, { root, maxTokens: splitTokens, format, tree, header, redact });
       split = { parts, paths: parts.map((part) => resolve(partPath(out, part.index))) };
     } catch (error) {
       console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);

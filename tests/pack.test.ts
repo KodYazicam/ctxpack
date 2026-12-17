@@ -400,6 +400,57 @@ describe("pack", () => {
     expect(() => pack({ root, header: 42 as never })).toThrow(/header/);
   });
 
+  it("redacts secrets in the header and reports them like file content", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-header-secret-"));
+    writeFileSync(join(root, "main.ts"), "export const ok = 1;\n");
+    const key = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    const header = `rotate the leaked token ${key} before shipping`;
+
+    for (const format of ["markdown", "xml", "json"] as const) {
+      const result = pack({ root, header, format, tree: false });
+      expect(result.output, format).not.toContain(key);
+      expect(result.output, format).toContain("[REDACTED]");
+      expect(result.redactedCount, format).toBeGreaterThan(0);
+      const hit = result.secrets.find((secret) => secret.path === "<header>");
+      expect(hit?.kind, format).toBe("github-token");
+      expect(hit?.snippet, format).not.toContain(key);
+    }
+
+    // --no-redact keeps the text, but the hit is still reported so
+    // --fail-on-secrets can stop the run.
+    const raw = pack({ root, header, tree: false, redact: false });
+    expect(raw.output).toContain(key);
+    expect(raw.secrets.some((secret) => secret.path === "<header>")).toBe(true);
+    expect(raw.redactedCount).toBe(0);
+
+    // A placeholder is not a secret and is not rewritten.
+    const placeholder = pack({ root, header: "token: <your-token>", tree: false });
+    expect(placeholder.output).toContain("<your-token>");
+    expect(placeholder.secrets).toEqual([]);
+  });
+
+  it("redacts the header in every split part", () => {
+    const root = fixture();
+    const key = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    const header = `TASK: rotate ${key}`;
+    const full = pack({ root, tree: false, maxTokens: 20_000 });
+    const parts = splitPack(full.files, { root, maxTokens: 80, header, tree: false });
+    expect(parts.length).toBeGreaterThan(0);
+    for (const part of parts) {
+      expect(part.output).not.toContain(key);
+      expect(part.output.startsWith("TASK: rotate [REDACTED]")).toBe(true);
+    }
+    // The explicit opt-out reaches the parts too.
+    const rawParts = splitPack(full.files, {
+      root,
+      maxTokens: 80,
+      header,
+      tree: false,
+      redact: false,
+    });
+    expect(rawParts[0].output.startsWith(header)).toBe(true);
+  });
+
   it("keeps the rendered output within the budget, tree included", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-budget-"));
     mkdirSync(join(dir, "src"));
@@ -568,6 +619,36 @@ describe("cli", () => {
     expect(errors.join("\n")).toContain("split  parts=");
     const firstPart = readFileSync(join(root, "series.1.md"), "utf8");
     expect(firstPart.startsWith("TASK: review")).toBe(true);
+  });
+
+  it("redacts a header and fails on it with --fail-on-secrets", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-header-cli-"));
+    writeFileSync(join(root, "main.ts"), "export const ok = 1;\n");
+    const key = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    const chunks: string[] = [];
+    const origWrite = process.stdout.write;
+    process.stdout.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(run([root, "--header", `note ${key}`, "--no-tree"])).toBe(0);
+    } finally {
+      process.stdout.write = origWrite;
+    }
+    expect(chunks.join("")).not.toContain(key);
+    expect(chunks.join("")).toContain("[REDACTED]");
+
+    // --fail-on-secrets stops on a header hit even though it was redacted.
+    const origErr = console.error;
+    console.error = () => {};
+    let code: number;
+    try {
+      code = run([root, "--header", `note ${key}`, "--fail-on-secrets", "--dry-run"]);
+    } finally {
+      console.error = origErr;
+    }
+    expect(code).toBe(1);
   });
 
   it("lists dropped files with --verbose under a tight budget", () => {

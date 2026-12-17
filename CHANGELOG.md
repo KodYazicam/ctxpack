@@ -5,7 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.10.0] - 2026-12-17
+
+A ranking and report-safety minor. Priority ranking now recognizes the dependency manifests, build configuration, and source extensions of every common ecosystem instead of only four manifests, and three report fixes make a hostile repository inert: line-oriented reports and secret snippets escape control characters, and an unreadable root directory is a hard error instead of a valid-looking empty pack.
+
+Related: [#198 - fix(cli): escape control characters in line-oriented reports](https://github.com/KodYazicam/ctxpack/pull/198), [#202 - feat(pack): rank the manifests, build files, and source of every ecosystem](https://github.com/KodYazicam/ctxpack/pull/202), [#203 - fix(secrets): escape control characters in reported snippets](https://github.com/KodYazicam/ctxpack/pull/203), [#204 - fix(walk): fail when the root directory cannot be read](https://github.com/KodYazicam/ctxpack/pull/204).
 
 ### Added
 

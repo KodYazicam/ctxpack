@@ -3,7 +3,7 @@ import { findSecrets, type SecretHit } from "./secrets.js";
 import { filterSecretFiles } from "./secret-files.js";
 import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
 import { changedFiles } from "./git.js";
-import { diffSnapshots, formatDiff, readSnapshot, type SnapshotDiff } from "./diff.js";
+import { diffSnapshots, formatDiff, readSnapshotPair, type SnapshotDiff } from "./diff.js";
 import { collectStats, type RepoStats } from "./stats.js";
 import { estimateTokens } from "./tokens.js";
 import { walkFiles } from "./walk.js";
@@ -191,9 +191,8 @@ export function diffContext(input: DiffContextInput): DiffContextOutput {
     maxFileBytes: input.maxFileBytes,
     defaultIgnores: input.defaultIgnores,
   };
-  const before = readSnapshot(resolve(input.before), options);
-  const after = readSnapshot(resolve(input.after), options);
-  const diff = diffSnapshots(before, after);
+  const before = readSnapshotPair(resolve(input.before), resolve(input.after), options);
+  const diff = diffSnapshots(before.before, before.after);
   return { diff, report: formatDiff(diff) };
 }
 

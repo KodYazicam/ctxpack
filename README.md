@@ -407,7 +407,7 @@ ctxpack diff -- ./before ./-after
 ctxpack diff ./before ./after --include 'src/**' --ignore '**/*.test.ts'
 ```
 
-Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. The walker filters (`--include`, `--ignore`, `--ignore-file`, `--max-file-bytes`, `--no-default-ignores`) apply to directory sides; a JSON pack already carries the filters it was written with. The same comparison is available to agents as the `diff_context` MCP tool, with the same inputs. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
+Each side is a directory (packed in memory without a token budget, so every file is compared) or a JSON pack written by `ctxpack --format json`. When one side is a directory and the other is a JSON pack inside it, the pack file itself is not packed into the directory side: it is an input of the comparison, not part of the tree (two directories are left alone, since one may legitimately contain the other). The walker filters (`--include`, `--ignore`, `--ignore-file`, `--max-file-bytes`, `--no-default-ignores`) apply to directory sides; a JSON pack already carries the filters it was written with. The same comparison is available to agents as the `diff_context` MCP tool, with the same inputs. A file counts as changed when its packed content or size differs; a truncated file is compared by a digest of the whole file, so an edit past the per-file cap is still detected. Token totals are the sum of per-file estimates so both input kinds are comparable. `--json` emits the structured result for CI. Use `--` before a path that starts with `-`. The exit code is `0` when the comparison succeeds (with or without differences) and `1` for bad arguments or unreadable inputs.
 
 ## Repository stats
 
@@ -579,6 +579,7 @@ result.redactedCount;
 | `readPathLists(paths)` / `parsePathList(text)` | Read exact-path lists (the `--files-from` format) |
 | `combinePathFilters(gitPaths, listedPaths)` | Intersect two exact-path filters |
 | `readSnapshot(path)` | Directory or JSON pack → snapshot |
+| `readSnapshotPair(before, after)` | Both sides of a diff, skipping the other side's pack inside a directory |
 | `diffSnapshots(before, after)` | Classify added, removed, changed, and unchanged files |
 | `formatDiff(diff)` | Human-readable diff report |
 | `collectStats(options)` / `formatStats(stats)` | Per-extension, largest-file, token, and secret summary |

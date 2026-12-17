@@ -58,6 +58,12 @@ export interface SnapshotOptions {
   defaultIgnores?: boolean;
   /** CLI-only escape hatch for the secret-file denylist. */
   allowSecretFiles?: boolean;
+  /**
+   * Absolute paths that must never be packed when a side is a directory - the
+   * other side's JSON pack when it lives inside the compared tree is an
+   * input, not part of it.
+   */
+  skipPaths?: string[];
 }
 
 /**
@@ -88,6 +94,7 @@ export function readSnapshot(path: string, options: SnapshotOptions = {}): Snaps
       maxFileBytes: options.maxFileBytes,
       defaultIgnores: options.defaultIgnores,
       allowSecretFiles: options.allowSecretFiles,
+      skipPaths: options.skipPaths,
     });
     const files = result.files.map((file) => ({
       path: file.path,
@@ -153,6 +160,32 @@ export function readSnapshot(path: string, options: SnapshotOptions = {}): Snaps
 
 function sumTokens(files: SnapshotFile[]): number {
   return files.reduce((total, file) => total + file.tokens, 0);
+}
+
+/**
+ * Read both sides of a diff. A directory side is packed without the other
+ * side when that one is a file inside it: a JSON pack written into the
+ * directory it snapshots is an input, not part of the tree, and would
+ * otherwise show up as a removed file and skew the token totals. Two
+ * directories are left alone - one may legitimately contain the other.
+ */
+export function readSnapshotPair(
+  beforePath: string,
+  afterPath: string,
+  options: SnapshotOptions = {},
+): { before: Snapshot; after: Snapshot } {
+  const skipFor = (side: string, other: string): string[] => {
+    try {
+      if (statSync(side).isDirectory() && !statSync(other).isDirectory()) return [other];
+    } catch {
+      // An unreadable side is reported by readSnapshot with its own message.
+    }
+    return [];
+  };
+  return {
+    before: readSnapshot(beforePath, { ...options, skipPaths: skipFor(beforePath, afterPath) }),
+    after: readSnapshot(afterPath, { ...options, skipPaths: skipFor(afterPath, beforePath) }),
+  };
 }
 
 const HASH_BUFFER = 64 * 1024;

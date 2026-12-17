@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { diffSnapshots, formatDiff, readSnapshot } from "../src/diff.js";
+import { diffSnapshots, formatDiff, readSnapshot, readSnapshotPair } from "../src/diff.js";
 import { pack } from "../src/pack.js";
 import { run } from "../src/cli.js";
 import { diffContext } from "../src/mcp-tools.js";
@@ -77,6 +77,22 @@ describe("readSnapshot", () => {
     expect(snapshot.root).toBe(root);
     expect(snapshot.files.map((file) => file.path).sort()).toEqual(["README.md", "src/index.ts"]);
     expect(snapshot.files.every((file) => file.content.length > 0)).toBe(true);
+  });
+
+  it("leaves out the other side's pack when it lives inside the directory", () => {
+    const root = project({ "a.ts": "export const a = 1;\n" });
+    const packFile = join(root, "pack.json");
+    writeFileSync(packFile, pack({ root, format: "json" }).output);
+    // The plain snapshot sees the pack as an ordinary file; the pair reader
+    // knows it is an input of the comparison.
+    expect(readSnapshot(root).files.map((file) => file.path)).toContain("pack.json");
+    const { before } = readSnapshotPair(root, packFile);
+    expect(before.files.map((file) => file.path)).not.toContain("pack.json");
+    // Two directories are left alone: one may legitimately contain the other.
+    const nested = project({ "sub/inner.ts": "inner\n" });
+    expect(readSnapshotPair(nested, join(nested, "sub")).before.files.map((f) => f.path)).toContain(
+      "sub/inner.ts",
+    );
   });
 
   it("reads every file by default and honours an explicit budget", () => {
@@ -326,5 +342,30 @@ describe("ctxpack diff command", () => {
     const output = diffContext({ before, after, include: ["src/**"] });
     expect(output.diff.changed.map((change) => change.path)).toEqual(["src/a.ts"]);
     expect(output.report).toContain("changed  src/a.ts");
+  });
+
+  it("does not pack the JSON pack it is compared with", () => {
+    const root = project({ "a.ts": "export const a = 1;\n", "README.md": "# demo\n" });
+    const packFile = join(root, "pack.json");
+    writeFileSync(packFile, pack({ root, format: "json" }).output);
+    const { code, stdout } = capture(["diff", root, packFile]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("no changes");
+    expect(stdout).not.toContain("pack.json");
+    // The MCP helper makes the same comparison.
+    const output = diffContext({ before: root, after: packFile });
+    expect(output.diff.added).toEqual([]);
+    expect(output.diff.removed).toEqual([]);
+    expect(output.diff.changed).toEqual([]);
+  });
+
+  it("still compares a directory nested in the other side", () => {
+    const root = project({ "top.ts": "top\n", "sub/inner.ts": "inner\n" });
+    const { code, stdout } = capture(["diff", root, join(root, "sub"), "--json"]);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout);
+    // The nested directory is real content of the outer side, not an input
+    // to skip: its files still appear as removed.
+    expect(parsed.removed.map((change: { path: string }) => change.path)).toContain("sub/inner.ts");
   });
 });

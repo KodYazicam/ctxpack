@@ -446,7 +446,7 @@ Tokens are an **estimate** (cl100k-ish heuristic). The fallback weights ASCII so
 
 Priority (high → low): README, package/pyproject/cargo/go manifests, `src/` / `lib/`, `index.*`, source extensions, then tests/docs. Large files are penalized. When the budget is full, remaining files go to `dropped`. The tree lists **kept** files only; `--verbose` lists drops and the reason every other path was skipped.
 
-A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`. Use `--max-file-bytes <n>` to change the limit; truncation never splits a multi-byte UTF-8 character.
+A file larger than 200 KB is truncated in the pack with `/* [truncated by ctxpack] */`. Use `--max-file-bytes <n>` to change the limit; truncation never splits a multi-byte UTF-8 character, and when a newline falls in the second half of the limit it ends on that complete line instead of mid-line (a single-line file keeps the byte-boundary cut, so a minified bundle still keeps almost all of its bytes).
 
 `--dry-run` writes nothing at all: no output file, and no `--summary` file either.
 

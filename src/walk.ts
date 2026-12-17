@@ -378,7 +378,7 @@ function visit(dir: string, rules: IgnoreRule[], context: WalkContext, dirReal: 
       reportSkip(context, rel, "binary");
       continue;
     }
-    const end = truncated ? utf8Boundary(raw, raw.length) : raw.length;
+    const end = truncated ? truncationEnd(raw) : raw.length;
     context.files.push({
       path: rel,
       absPath: abs,
@@ -427,6 +427,21 @@ function readCapped(
   } finally {
     closeSync(fd);
   }
+}
+
+/**
+ * Where a truncated read ends: on a complete UTF-8 character and, when one
+ * fits, on a complete line. A source file cut mid-line is half a statement;
+ * the last newline inside the cap is a safer seam. The newline must sit in
+ * the second half of the kept bytes, so a short first line followed by one
+ * huge line does not throw away nearly the whole cap. A file with no newline
+ * (a minified bundle, one-line JSON) keeps the full byte-boundary cut.
+ */
+function truncationEnd(buffer: Buffer): number {
+  const end = utf8Boundary(buffer, buffer.length);
+  if (end <= 0) return end;
+  const newline = buffer.lastIndexOf(0x0a, end - 1);
+  return newline >= end / 2 ? newline + 1 : end;
 }
 
 /** Offset of the end of the last complete UTF-8 sequence at or before `end`. */

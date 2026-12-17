@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An unreadable root directory is an error instead of an empty pack:
+  `walkFiles()` throws (`cannot read root directory: …`) where it used to
+  return no files, so the CLI exits `1` instead of writing an empty context.
+  An unreadable subdirectory is still skipped and reported as `unreadable`.
+  ([#204](https://github.com/KodYazicam/ctxpack/pull/204), closes
+  [#201](https://github.com/KodYazicam/ctxpack/issues/201))
 - Secret-report snippets escape control characters (`\n`, `\t`, `\u001b`) like
   displayed paths, so a scanned repository cannot send ANSI escapes to the
   terminal that prints the report.

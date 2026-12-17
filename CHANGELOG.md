@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Line-oriented text reports escape control characters the same way:
+  `--verbose` keep/drop/skip lines, the `secrets` hit list, `stats`, and
+  `diff` print a path with a newline or tab as `\n` / `\t`, so one entry is
+  one line and a repository cannot forge extra lines in a CI log.
+  ([#198](https://github.com/KodYazicam/ctxpack/pull/198), closes
+  [#197](https://github.com/KodYazicam/ctxpack/issues/197))
+
 ## [1.9.0] - 2026-12-17
 
 A walker and redaction minor. `--verbose` now explains why every path was

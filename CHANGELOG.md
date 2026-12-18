@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.2] - 2026-12-18
+
+A performance and budget-edge patch. Two scans that were quadratic on adversarial input stay linear, and a tight token budget no longer empties the pack while a smaller file would fit.
+
+Related: [#215 - perf(tokens,secrets): keep chunking and scanning linear on one long line](https://github.com/KodYazicam/ctxpack/pull/215), [#216 - fix(pack): keep a fitting file when a tight budget trims the pack](https://github.com/KodYazicam/ctxpack/pull/216).
+
+### Changed
+
+- Token encoding and secret scanning stay linear on one enormous line: the chunker no longer rescans everything before a chunk that has no newline, and the run after a sensitive key word is capped (far longer than a real key name). 20 MB of one line went from 27 s to 21 ms, and a 180 KB `password.password…` line from 27 s to 64 ms.
+  ([#215](https://github.com/KodYazicam/ctxpack/pull/215))
+
+### Fixed
+
+- A tight token budget no longer returns an empty pack when a smaller dropped file fits: when the trim keeps nothing, the best ranked dropped file that fits on its own is kept.
+  ([#216](https://github.com/KodYazicam/ctxpack/pull/216))
+
 ## [1.10.1] - 2026-12-17
 
 A diff and display-safety patch. Five fixes close the gaps found in review: `ctxpack diff` no longer packs the JSON pack that lives inside the directory it compares, `--out` and `--summary` are compared as real files instead of spellings, a stale split part is recognized by its document shape instead of a substring, and display text escapes the C1 and bidi controls so a hostile file name cannot drive a terminal or display as a different name (Trojan Source).

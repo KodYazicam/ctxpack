@@ -374,10 +374,24 @@ function fenceOverhead(format: OutputFormat): number {
   return format === "markdown" ? 24 : format === "xml" ? 16 : 8;
 }
 
+/**
+ * A fence longer than every backtick run in the content, so a block cannot be
+ * closed early. One pass over the content: growing the candidate and
+ * re-searching for it was quadratic on a long run (a 200 KB file of backticks
+ * took about 26 seconds).
+ */
 function uniqueFence(content: string): string {
-  let ticks = "```";
-  while (content.includes(ticks)) ticks += "`";
-  return ticks;
+  let longest = 0;
+  let run = 0;
+  for (let i = 0; i < content.length; i += 1) {
+    if (content.charCodeAt(i) === 0x60) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 0;
+    }
+  }
+  return "`".repeat(Math.max(3, longest + 1));
 }
 
 function render(input: {

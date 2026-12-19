@@ -1,3 +1,5 @@
+import { quotedComponentBytes } from "./rawpath.js";
+
 /**
  * Secret files are never packed by filename, independent of ignore rules,
  * include globs, and the `defaultIgnores` switch. A `.env` is excluded even
@@ -12,7 +14,10 @@
 const TEMPLATE = /^\.env\.(?:example|sample|template)$/i;
 
 export function isSecretFile(relPath: string): boolean {
-  const name = relPath.slice(relPath.lastIndexOf("/") + 1);
+  const shown = relPath.slice(relPath.lastIndexOf("/") + 1);
+  // A name that is not valid UTF-8 is shown quoted; judge the decoded bytes so
+  // a suffix like ".pem" is still recognized.
+  const name = quotedComponentBytes(shown)?.toString("utf8") ?? shown;
   const lower = name.toLowerCase();
   if (lower === ".env" || lower === ".envrc") return true;
   if (lower.startsWith(".env.")) return !TEMPLATE.test(lower);

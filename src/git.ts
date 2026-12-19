@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { displayPathBytes } from "./rawpath.js";
 
 export interface ChangedFilesOptions {
   /** Directory to scope the diff to. It must live inside a git work tree. */
@@ -37,6 +38,19 @@ export function changedFiles(options: ChangedFilesOptions): string[] {
       throw gitError(error, options.root, explicitRef ?? "HEAD");
     }
   };
+  // Path lists are read as raw bytes: -z output is unquoted, so a name that
+  // is not valid UTF-8 must not go through a lossy string decode before it is
+  // matched against the walker's display form.
+  const gitRaw = (args: string[]): Buffer => {
+    try {
+      return execFileSync("git", ["-C", options.root, ...args], {
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (error) {
+      throw gitError(error, options.root, explicitRef ?? "HEAD");
+    }
+  };
 
   // Check the work tree first: without it, `git diff HEAD` reports the
   // confusing "Could not access 'HEAD'" instead of "not a git repository".
@@ -55,12 +69,12 @@ export function changedFiles(options: ChangedFilesOptions): string[] {
   diff.push("--", ".");
   // -z disables git's path quoting (core.quotePath): non-ASCII bytes, spaces,
   // and newlines arrive verbatim, NUL-separated.
-  const files = new Set(splitNul(git(diff)));
+  const files = new Set(splitNulBytes(gitRaw(diff)).map(displayPathBytes));
   if (!options.staged) {
-    for (const file of splitNul(
-      git(["ls-files", "--others", "--exclude-standard", "-z", "--", "."]),
+    for (const file of splitNulBytes(
+      gitRaw(["ls-files", "--others", "--exclude-standard", "-z", "--", "."]),
     )) {
-      files.add(file);
+      files.add(displayPathBytes(file));
     }
   }
   return [...files].sort();
@@ -75,8 +89,16 @@ function hasHead(git: (args: string[]) => string): boolean {
   }
 }
 
-function splitNul(text: string): string[] {
-  return text.split("\0").filter(Boolean);
+function splitNulBytes(data: Buffer): Buffer[] {
+  const parts: Buffer[] = [];
+  let start = 0;
+  for (let i = 0; i <= data.length; i += 1) {
+    if (i === data.length || data[i] === 0) {
+      if (i > start) parts.push(data.subarray(start, i));
+      start = i + 1;
+    }
+  }
+  return parts;
 }
 
 function gitError(error: unknown, root: string, ref: string): Error {

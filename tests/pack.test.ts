@@ -22,6 +22,31 @@ import { invokedDirectly } from "../src/main.js";
 import { buildTree, walkFiles } from "../src/walk.js";
 import { packageVersion } from "../src/version.js";
 
+describe("pack with a name that is not valid UTF-8", () => {
+  it.skipIf(process.platform === "darwin" || process.platform === "win32")(
+    "keeps the content and shows the quoted name in every format",
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "ctxpack-raw-pack-"));
+      const name = Buffer.concat([
+        Buffer.from("bad"),
+        Buffer.from([0xff]),
+        Buffer.from("name.txt"),
+      ]);
+      writeFileSync(Buffer.concat([Buffer.from(`${root}/`), name]), "raw content\n");
+      for (const format of ["markdown", "xml", "json"] as const) {
+        const result = pack({ root, format });
+        expect(result.files.map((file) => file.path)).toEqual(['"bad\\377name.txt"']);
+        expect(result.output).toContain("raw content");
+        if (format === "json") {
+          expect(JSON.parse(result.output).files[0].path).toBe('"bad\\377name.txt"');
+        } else {
+          expect(result.output).toContain('bad\\377name.txt');
+        }
+      }
+    },
+  );
+});
+
 function fixture(): string {
   const dir = mkdtempSync(join(tmpdir(), "ctxpack-"));
   writeFileSync(join(dir, "README.md"), "# Demo\n\nHello world.\n");

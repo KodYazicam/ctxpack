@@ -1,5 +1,6 @@
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { quotedComponentBytes } from "./rawpath.js";
 
 export interface IgnoreSegment {
   globstar: boolean;
@@ -107,10 +108,16 @@ export function isIncluded(relPath: string, rules: IgnoreRule[]): boolean {
   return included;
 }
 
-export function loadNestedIgnore(absDir: string, relDir: string): IgnoreRule[] {
-  const file = join(absDir, ".gitignore");
+export function loadNestedIgnore(absDir: string | Buffer, relDir: string): IgnoreRule[] {
+  const file =
+    typeof absDir === "string"
+      ? join(absDir, ".gitignore")
+      : Buffer.concat([absDir, Buffer.from(`${sep}.gitignore`)]);
   if (!existsSync(file)) return [];
-  const prefix = relDir === "." || relDir === "" ? "" : relDir.replace(/\\/g, "/");
+  // Only the platform separator is normalized: a backslash may be a real
+  // filename character on POSIX (and part of a quoted invalid name), so it is
+  // not a separator there.
+  const prefix = relDir === "." || relDir === "" ? "" : relDir.split(sep).join("/");
   return compileLines(readLines(file), prefix);
 }
 
@@ -249,7 +256,7 @@ function commonDir(gitDir: string): string {
   }
 }
 
-function readLines(file: string): string[] {
+function readLines(file: string | Buffer): string[] {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -307,7 +314,9 @@ const BYTE_CACHE = new Map<string, Uint8Array>();
 function partBytes(part: string): Uint8Array {
   let bytes = BYTE_CACHE.get(part);
   if (bytes === undefined) {
-    bytes = UTF8.encode(part);
+    // A component that can only be a quoted invalid UTF-8 name is matched on
+    // its raw bytes, exactly as git stores them; everything else is text.
+    bytes = quotedComponentBytes(part) ?? UTF8.encode(part);
     if (BYTE_CACHE.size >= BYTE_CACHE_MAX) BYTE_CACHE.clear();
     BYTE_CACHE.set(part, bytes);
   }

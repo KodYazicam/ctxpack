@@ -104,7 +104,9 @@ export function readSnapshot(path: string, options: SnapshotOptions = {}): Snaps
       // Only a truncated entry needs a second look: a full entry's content is
       // already the whole file. Hashing stays O(1) in memory and most files
       // are below the cap, so a diff does not pay for it twice.
-      ...(file.truncated ? { digest: hashFile(join(path, file.path)) } : {}),
+      ...(file.truncated
+        ? { digest: hashFile(file.sourcePath ?? join(path, file.path)) }
+        : {}),
     }));
     return { root: path, tokens: sumTokens(files), files };
   }
@@ -191,7 +193,7 @@ export function readSnapshotPair(
 const HASH_BUFFER = 64 * 1024;
 
 /** SHA-256 of a file, read in fixed-size blocks so huge files stay bounded. */
-function hashFile(path: string): string | undefined {
+function hashFile(path: string | Buffer): string | undefined {
   let fd: number;
   try {
     fd = openSync(path, "r");

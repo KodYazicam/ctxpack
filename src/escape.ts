@@ -59,6 +59,72 @@ export function quotePathBytes(name: Buffer): string {
   return `${quoted}"`;
 }
 
+/**
+ * Inverse of [quotePathBytes]: parse git's C-style quoted form back into the
+ * exact bytes. Returns null when the text is not a complete quoted string
+ * (no surrounding quotes or a trailing escape). A character that is not part
+ * of an escape is kept as its UTF-8 bytes, so a hand-written quoted name with
+ * literal non-ASCII text still round-trips.
+ */
+export function unquotePathBytes(text: string): Buffer | null {
+  if (text.length < 2 || text[0] !== '"' || text[text.length - 1] !== '"') return null;
+  const body = text.slice(1, -1);
+  const bytes: number[] = [];
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (ch !== "\\") {
+      bytes.push(...Buffer.from(ch, "utf8"));
+      continue;
+    }
+    i += 1;
+    const escaped = body[i];
+    if (escaped === undefined) return null;
+    switch (escaped) {
+      case "a":
+        bytes.push(0x07);
+        break;
+      case "b":
+        bytes.push(0x08);
+        break;
+      case "t":
+        bytes.push(0x09);
+        break;
+      case "n":
+        bytes.push(0x0a);
+        break;
+      case "v":
+        bytes.push(0x0b);
+        break;
+      case "f":
+        bytes.push(0x0c);
+        break;
+      case "r":
+        bytes.push(0x0d);
+        break;
+      case '"':
+      case "\\":
+        bytes.push(escaped.charCodeAt(0));
+        break;
+      default:
+        if (escaped >= "0" && escaped <= "7") {
+          let octal = escaped;
+          while (
+            octal.length < 3 &&
+            body[i + 1] !== undefined &&
+            body[i + 1] >= "0" &&
+            body[i + 1] <= "7"
+          ) {
+            octal += body[(i += 1)];
+          }
+          bytes.push(parseInt(octal, 8) & 0xff);
+        } else {
+          bytes.push(...Buffer.from(escaped, "utf8"));
+        }
+    }
+  }
+  return Buffer.from(bytes);
+}
+
 export function escapeControlChars(text: string): string {
   return text.replace(
     /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069]/g,

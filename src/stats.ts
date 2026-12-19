@@ -1,4 +1,5 @@
 import { extname } from "node:path";
+import { quotedComponentBytes } from "./rawpath.js";
 import { assertRoot } from "./pack.js";
 import { filterSecretFiles } from "./secret-files.js";
 import { findSecrets } from "./secrets.js";
@@ -82,7 +83,7 @@ export function collectStats(options: StatsOptions): RepoStats {
     bytes += file.size;
     tokens += fileTokens;
     secrets += findSecrets(file.content).length;
-    const extension = extname(file.path).toLowerCase() || "(none)";
+    const extension = extensionOf(file.path);
     const bucket = extensions.get(extension) ?? { extension, files: 0, bytes: 0, tokens: 0 };
     bucket.files += 1;
     bucket.bytes += file.size;
@@ -110,6 +111,18 @@ export function collectStats(options: StatsOptions): RepoStats {
     byExtension,
     largest: largest.slice(0, top),
   };
+}
+
+/**
+ * Lowercase extension of a packed path. A component that is not valid UTF-8 is
+ * shown quoted; its decoded bytes still end in the real extension, so judge
+ * that instead of the trailing quote.
+ */
+function extensionOf(path: string): string {
+  const shown = path.slice(path.lastIndexOf("/") + 1);
+  const raw = quotedComponentBytes(shown);
+  const extension = extname(raw === undefined ? path : raw.toString("utf8")).toLowerCase();
+  return extension || "(none)";
 }
 
 /** Human-readable report, mirroring the `ctxpack stats` output. */

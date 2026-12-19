@@ -1760,6 +1760,42 @@ describe("split output CLI", () => {
     expect(readdirSync(dir)).toEqual(["summary.md"]);
   });
 
+  it("refuses to overwrite a user file as a split part", () => {
+    const root = fixture();
+    const userFile = join(root, "ctx.1.md");
+    const notes = "user notes that must survive\n";
+    writeFileSync(userFile, notes);
+    const { value: code, errors } = quietly(() =>
+      run([root, "-o", join(root, "ctx.md"), "--max-tokens", "100000", "--split-tokens", "60"]),
+    );
+    expect(code).toBe(1);
+    expect(errors).toContain("refusing to write");
+    // The user file is untouched and no other part was written: every target
+    // is checked before the first write.
+    expect(readFileSync(userFile, "utf8")).toBe(notes);
+    expect(existsSync(join(root, "ctx.2.md"))).toBe(false);
+  });
+
+  it("refuses a split part that is a directory", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-part-dir-"));
+    mkdirSync(join(dir, "ctx.1.md"));
+    const { value: code, errors } = quietly(() =>
+      run([root, "-o", join(dir, "ctx.md"), "--max-tokens", "100000", "--split-tokens", "60"]),
+    );
+    expect(code).toBe(1);
+    expect(errors).toContain("refusing to write");
+  });
+
+  it("rewrites its own parts on a second run", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-rerun-"));
+    const out = join(dir, "ctx.md");
+    const argv = [root, "-o", out, "--max-tokens", "100000", "--split-tokens", "60"];
+    const { value: codes } = quietly(() => [run(argv), run(argv)]);
+    expect(codes).toEqual([0, 0]);
+  });
+
   it("reads splitTokens from the config file", () => {
     const root = fixture();
     writeFileSync(

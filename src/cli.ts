@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { writeFileSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { pack, splitPack, type OutputFormat, type PackPart } from "./pack.js";
 import { changedFiles } from "./git.js";
@@ -1235,6 +1243,11 @@ export function run(argv: string[]): number {
   if (!checkOutputLinks(split ? [...split.paths, summaryFile] : [out, summaryFile])) {
     return 1;
   }
+  // A part name is derived from --out, not typed by the user: only a file that
+  // is already a ctxpack part may be replaced.
+  if (split && !checkSplitTargets(split.paths)) {
+    return 1;
+  }
 
   if (args.verbose || args.dryRun) {
     for (const file of result.files) {
@@ -1369,6 +1382,39 @@ function checkOutputLinks(paths: Array<string | undefined>): boolean {
     if (!stat.isFile() || stat.nlink <= 1) continue;
     errorLine(
       `ctxpack: refusing to write ${displayPath(abs)}: it is a hard link (${stat.nlink} names for one file), so writing it would replace the other name's content too`,
+    );
+    ok = false;
+  }
+  return ok;
+}
+
+/**
+ * A split writes derived names (`context.1.md`), not a path the user typed.
+ * Replacing one is only safe when it is a part ctxpack wrote itself,
+ * recognized by its document shape exactly like the stale-part cleanup: a
+ * user file that happens to have the numbered name is both packed as source
+ * and then silently overwritten by the write. Everything else - a user file,
+ * a directory, a dangling or foreign symlink, a fifo - is refused before the
+ * first part is written, so a failed check leaves the series untouched.
+ */
+function checkSplitTargets(paths: string[]): boolean {
+  let ok = true;
+  for (const path of paths) {
+    try {
+      lstatSync(path);
+    } catch {
+      continue; // Nothing there: the part is created.
+    }
+    let reusable = false;
+    try {
+      // Follow a link like the write would, but never read a non-file.
+      reusable = statSync(path).isFile() && isCtxpackPart(path);
+    } catch {
+      reusable = false; // A dangling link points at nothing ctxpack wrote.
+    }
+    if (reusable) continue;
+    errorLine(
+      `ctxpack: refusing to write ${displayPath(path)}: it exists and is not a ctxpack part (rename or remove it, or choose another --out)`,
     );
     ok = false;
   }

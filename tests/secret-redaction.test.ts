@@ -47,6 +47,35 @@ describe("secret redaction gaps", () => {
     );
   });
 
+  it("redacts camelCase keys in code and YAML", () => {
+    const cases: Array<[string, string]> = [
+      ['const dbPassword = "supersecret123";', 'const dbPassword = "[REDACTED]";'],
+      ['{ accessToken: "abcd1234efgh5678" }', '{ accessToken: "[REDACTED]" }'],
+      ['clientSecret = "abcdefgh1234"', 'clientSecret = "[REDACTED]"'],
+      ['stripeApiKey = "sk_test_abcdefgh1234"', 'stripeApiKey = "[REDACTED]"'],
+      ['"dbPassword": "supersecret123"', '"dbPassword": "[REDACTED]"'],
+      ["dbPassword: supersecret123", "dbPassword: [REDACTED]"],
+      ['refreshToken: "abcd1234efgh5678"', 'refreshToken: "[REDACTED]"'],
+    ];
+    for (const [input, expected] of cases) {
+      expect(redactSecrets(input).text, input).toBe(expected);
+    }
+  });
+
+  it("leaves camelCase names that are not credentials alone", () => {
+    for (const text of [
+      'maxToken = "abcdefgh1234"',
+      'nextPageToken = "abcdefgh1234"',
+      'tokenizer = "abcdefgh1234"',
+      'passwordHash = "abcdefgh1234"',
+      'tokenCount = "abcdefgh1234"',
+      'dbPassword = "changeme"', // placeholder
+      'dbPassword = "short"', // below the 8-char floor
+    ]) {
+      expect(redactSecrets(text).text, text).toBe(text);
+    }
+  });
+
   it("redacts only the password of URL credentials", () => {
     const url = "postgres://admin:S3cretPassw0rd@db:5432/prod";
     expect(kinds(url)).toContain("url-password");

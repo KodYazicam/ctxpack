@@ -489,8 +489,9 @@ On by default. Patterns:
 - Azure Storage account keys (`AccountKey=…`) and SAS keys (`SharedAccessKey=…`)
 - PEM private keys
 - Generic secret-named assignments, quoted or unquoted (`password=`,
-  `DB_PASSWORD=`, `password: …` in YAML, `"api_key": "…"`, `token: "…"`); the
-  value must be at least 8 characters
+  `DB_PASSWORD=`, `password: …` in YAML, `"api_key": "…"`, `token: "…"`, and
+  camelCase names such as `dbPassword`, `accessToken`, `clientSecret`,
+  `stripeApiKey`); the value must be at least 8 characters
 - URL credentials (`postgres://user:<password>@host`): only the password is
   redacted
 - `Authorization: Basic …` and `Authorization: Bearer …` headers
@@ -500,7 +501,7 @@ Placeholders are left alone: `changeme`, `your_*`, `<...>`, `${...}`,
 
 Use `--no-redact` only on a machine you trust. The CLI still prints a warning if matches were found. See [SECURITY.md](./SECURITY.md).
 
-Redaction is regex-based and the filename denylist only knows common names. A secret split across strings, assembled at runtime, or deliberately obfuscated can still get through, and an unusual secret filename is only covered by content redaction. If a file must never leave the machine, `--ignore` it.
+Redaction is regex-based and the filename denylist only knows common names. A secret split across strings, assembled at runtime, or deliberately obfuscated can still get through, and an unusual secret filename is only covered by content redaction. Values shorter than 8 characters, multi-word unquoted values, and unquoted expressions such as `password=getPassword()` are not redacted, and a camelCase name that ends in a sensitive word but is a count or a cursor (`maxToken`, `nextPageToken`) is deliberately left alone. If a file must never leave the machine, `--ignore` it.
 
 To see where secret-like values are without writing a pack, run `ctxpack secrets [dir]` (the CLI counterpart of the MCP `scan_secrets` tool):
 

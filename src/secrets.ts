@@ -46,6 +46,27 @@ const SENSITIVE_KEY_WORD = "api[_-]?key|secret|password|passwd|token|auth";
 const SENSITIVE_KEY_SUFFIX_MAX = 128;
 const SENSITIVE_KEY_BODY = `[A-Za-z0-9_.-]*(?<![A-Za-z])(?:${SENSITIVE_KEY_WORD})(?![A-Za-z])[A-Za-z0-9_.-]{0,${SENSITIVE_KEY_SUFFIX_MAX}}`;
 
+/**
+ * camelCase keys (`dbPassword`, `accessToken`) need their own case-sensitive
+ * pattern: under the `i` flag `[A-Z]` also matches a lowercase letter, so the
+ * boundary that rejects `tokenizer` cannot express "lowercase, then uppercase".
+ * The suffix must end the key, so `passwordHash` and `tokenCount` stay alone.
+ */
+const CAMEL_KEY_SUFFIX = "Password|Passwd|Secret|Token|ApiKey";
+const CAMEL_KEY_BODY = `[A-Za-z0-9_.-]*?(?:${CAMEL_KEY_SUFFIX})(?![A-Za-z])`;
+
+/**
+ * A camelCase key that ends in a sensitive suffix but names a count or a
+ * cursor, not a credential: `maxToken`, `nextPageToken`, `pageToken`.
+ */
+const NON_SECRET_CAMEL_PREFIX =
+  /(?:max|min|next|prev|previous|page|cursor|continuation|last|first|skip|offset|limit)$/i;
+
+function isNonSecretCamelKey(key: string): boolean {
+  const suffix = /(?:Password|Passwd|Secret|Token|ApiKey)$/.exec(key)?.[0];
+  return suffix !== undefined && NON_SECRET_CAMEL_PREFIX.test(key.slice(0, -suffix.length));
+}
+
 /** Values that name a secret instead of holding one. */
 export function isPlaceholderSecret(value: string): boolean {
   const trimmed = value.trim().replace(/^["'`]/, "").replace(/["'`]$/, "");
@@ -154,6 +175,31 @@ const PATTERNS: SecretPattern[] = [
     ),
     replace: (match, [key, separator, value]) =>
       isPlaceholderSecret(value) ? null : `${key}${separator}${REDACTED}`,
+  },
+  {
+    kind: "generic-secret",
+    // Same shape as generic-secret, for camelCase keys. Case-sensitive on
+    // purpose: the suffix is a capital letter inside the key.
+    regex: new RegExp(
+      `(["']?)(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])([^"'\\n]{8,})\\4`,
+      "g",
+    ),
+    replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
+      isNonSecretCamelKey(key) || isPlaceholderSecret(value)
+        ? null
+        : `${keyQuote}${key}${keyQuote}${separator}${valueQuote}${REDACTED}${valueQuote}`,
+  },
+  {
+    kind: "env-secret",
+    // The unquoted counterpart, for `dbPassword: value` in YAML or shell.
+    regex: new RegExp(
+      `(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
+      "gm",
+    ),
+    replace: (match, [key, separator, value]) =>
+      isNonSecretCamelKey(key) || isPlaceholderSecret(value)
+        ? null
+        : `${key}${separator}${REDACTED}`,
   },
 ];
 

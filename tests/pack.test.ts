@@ -297,6 +297,7 @@ describe("pack", () => {
     writeFileSync(join(dir, "tab\tname.txt"), "z\n");
     writeFileSync(join(dir, "c1\u009bname.txt"), "w\n");
     writeFileSync(join(dir, "evil\u202Etxt.ts"), "v\n");
+    writeFileSync(join(dir, "line\u2028separator.txt"), "u\n");
     const markdown = pack({ root: dir, format: "markdown", tree: false });
     expect(markdown.output).toContain("## weird\\nname.txt");
     expect(markdown.output).not.toContain("## weird\nname.txt");
@@ -309,6 +310,9 @@ describe("pack", () => {
     // would not be the packed one (Trojan Source).
     expect(markdown.output).toContain("## evil\\u202etxt.ts");
     expect(markdown.output).not.toContain("\u202e");
+    // U+2028 is a line break to some terminals, editors, and renderers.
+    expect(markdown.output).toContain("## line\\u2028separator.txt");
+    expect(markdown.output).not.toContain("\u2028");
     const xml = pack({ root: dir, format: "xml", tree: false });
     expect(xml.output).toContain('path="weird&#10;name.txt"');
     expect(xml.output).toContain('path="tab&#9;name.txt"');
@@ -655,6 +659,43 @@ describe("cli", () => {
     // One entry is one line: the name was not split at the newline.
     expect(errors.some((line) => line.startsWith("name.txt"))).toBe(false);
     expect(errors.some((line) => line.startsWith("skip.txt"))).toBe(false);
+  });
+
+  it("escapes control characters in error messages", () => {
+    const capture = (argv: string[]): { code: number; text: string } => {
+      const errors: string[] = [];
+      const origErr = console.error;
+      console.error = (msg?: unknown) => {
+        errors.push(String(msg ?? ""));
+      };
+      let code: number;
+      try {
+        code = run(argv);
+      } finally {
+        console.error = origErr;
+      }
+      return { code, text: errors.join("\n") };
+    };
+
+    // A config key is quoted back by the loader.
+    const configured = mkdtempSync(join(tmpdir(), "ctxpack-error-config-"));
+    writeFileSync(
+      join(configured, "ctxpack.config.json"),
+      JSON.stringify({ "evil\u001b]0;title\u0007": true }),
+    );
+    const config = capture([configured]);
+    expect(config.code).toBe(1);
+    expect(config.text).toContain('unknown option "evil\\u001b]0;title\\u0007"');
+    expect(config.text).not.toContain("\u001b");
+    expect(config.text).not.toContain("\u0007");
+
+    // A file name from the command line (or a config) is echoed in an I/O error.
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-error-ignore-"));
+    writeFileSync(join(root, "a.txt"), "x\n");
+    const missing = capture([root, "--no-config", "--ignore-file", "missing\u001b[31m.txt"]);
+    expect(missing.code).toBe(1);
+    expect(missing.text).toContain("missing\\u001b[31m.txt");
+    expect(missing.text).not.toContain("\u001b");
   });
 
   it("reads extra ignore globs from --ignore-file", () => {

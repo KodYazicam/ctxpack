@@ -8,7 +8,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, extname, resolve } from "node:path";
+import { basename, dirname, extname, resolve, sep } from "node:path";
 import { pack, splitPack, type OutputFormat, type PackPart } from "./pack.js";
 import { changedFiles } from "./git.js";
 import { loadConfig, resolveConfigPath, type CtxpackConfig } from "./config.js";
@@ -1105,6 +1105,18 @@ export function run(argv: string[]): number {
   const out = args.out ?? (config?.out ? resolve(configDir, config.out) : undefined);
   const summaryFile =
     args.summary ?? (config?.summary ? resolve(configDir, config.summary) : undefined);
+  // An output is a file: a trailing separator is a directory spelling that a
+  // shell completion produces easily. Reject it before anything is packed or
+  // written - a split would otherwise write `.1`, `.2`, ... inside the
+  // directory, names its own stale-part cleanup can never find again.
+  if (out !== undefined && hasTrailingSeparator(out)) {
+    console.error("--out must name a file, not end with a path separator");
+    return 1;
+  }
+  if (summaryFile !== undefined && hasTrailingSeparator(summaryFile)) {
+    console.error("--summary must name a file, not end with a path separator");
+    return 1;
+  }
   const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
   const splitTokens = args.splitTokens ?? config?.splitTokens;
   const header = args.header ?? config?.header;
@@ -1485,9 +1497,17 @@ function partPath(out: string, index: number): string {
   return `${base}.${index}${ext}`;
 }
 
+/** True for a path that ends in a separator, i.e. one that names a directory. */
+function hasTrailingSeparator(path: string): boolean {
+  return path.endsWith(sep) || (sep === "\\" && path.endsWith("/"));
+}
+
 /**
  * Parts written by a previous split run. They are outputs, not source, so a
  * re-pack must skip them even when they sit inside the packed directory.
+ * The pattern is exactly the name [partPath] writes: a canonical decimal
+ * index, never zero-padded. A looser `\d+` also matched `context.01.md`, an
+ * archived part that no run ever wrote, and the cleanup deleted it.
  */
 function stalePartPaths(out: string): string[] {
   const dir = dirname(resolve(out));
@@ -1499,7 +1519,7 @@ function stalePartPaths(out: string): string[] {
   } catch {
     return [];
   }
-  const pattern = new RegExp(`^${escapeRegExp(base)}\\.\\d+${escapeRegExp(ext)}$`);
+  const pattern = new RegExp(`^${escapeRegExp(base)}\\.([1-9]\\d*)${escapeRegExp(ext)}$`);
   return names.filter((name) => pattern.test(name)).map((name) => resolve(dir, name));
 }
 

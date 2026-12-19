@@ -1693,6 +1693,38 @@ describe("split output CLI", () => {
     expect(readFileSync(join(root, "pack.98.md"), "utf8")).toBe(xml);
   });
 
+  it("keeps a zero-padded part name, which no run ever writes", () => {
+    const root = fixture();
+    const out = join(root, "pack.md");
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "40"]));
+    // A part archived under a padded name: partPath never produces it, so it
+    // cannot be the tail of a previous series.
+    const archived = join(root, "pack.01.md");
+    writeFileSync(archived, readFileSync(join(root, "pack.1.md")));
+    quietly(() => run([root, "-o", out, "--max-tokens", "100000", "--split-tokens", "40"]));
+    expect(existsSync(archived)).toBe(true);
+  });
+
+  it("rejects an --out or --summary that ends with a separator before writing", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-trailing-"));
+    const { value: codes } = quietly(() => [
+      run([root, "-o", `${join(dir, "ctx")}/`, "--split-tokens", "60"]),
+      run([
+        root,
+        "-o",
+        join(dir, "ctx.md"),
+        "--split-tokens",
+        "60",
+        "--summary",
+        `${join(dir, "summary")}/`,
+      ]),
+    ]);
+    expect(codes).toEqual([1, 1]);
+    // Neither the hidden `.1` of a directory-named series nor a pack was written.
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it("removes real parts in every format, even behind a header", () => {
     for (const extra of [["--header", "Review this diff."], ["--format", "json"], ["--format", "xml"]]) {
       const root = fixture();

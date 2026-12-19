@@ -13,6 +13,52 @@
  * separators (U+2028, U+2029) are escaped like a newline: some terminals,
  * editors, and markdown renderers break the line on them.
  */
+/**
+ * Git's C-style quoting for a raw path name: printable ASCII is kept, `"` and
+ * `\` are escaped, the usual control characters get their short escapes, and
+ * every other byte (including each byte of a non-ASCII sequence) is written as
+ * an octal `\ooo`. This is the display form for a name that is not valid UTF-8:
+ * the exact bytes stay visible and nothing is interpreted by a terminal.
+ */
+export function quotePathBytes(name: Buffer): string {
+  let quoted = '"';
+  for (const byte of name) {
+    switch (byte) {
+      case 0x07:
+        quoted += "\\a";
+        break;
+      case 0x08:
+        quoted += "\\b";
+        break;
+      case 0x09:
+        quoted += "\\t";
+        break;
+      case 0x0a:
+        quoted += "\\n";
+        break;
+      case 0x0b:
+        quoted += "\\v";
+        break;
+      case 0x0c:
+        quoted += "\\f";
+        break;
+      case 0x0d:
+        quoted += "\\r";
+        break;
+      case 0x22:
+        quoted += '\\"';
+        break;
+      case 0x5c:
+        quoted += "\\\\";
+        break;
+      default:
+        quoted +=
+          byte < 0x20 || byte >= 0x7f ? `\\${byte.toString(8).padStart(3, "0")}` : String.fromCharCode(byte);
+    }
+  }
+  return `${quoted}"`;
+}
+
 export function escapeControlChars(text: string): string {
   return text.replace(
     /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069]/g,

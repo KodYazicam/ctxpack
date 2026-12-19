@@ -7,9 +7,10 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
+import { isUtf8 } from "node:buffer";
 import { join, extname, resolve, sep, basename, dirname } from "node:path";
 import { compareCodeUnits } from "./order.js";
-import { escapeControlChars } from "./escape.js";
+import { escapeControlChars, quotePathBytes } from "./escape.js";
 import { normalizeListedPath } from "./pathlist.js";
 import {
   compileIgnorePatterns,
@@ -96,6 +97,7 @@ export type SkipReason =
   | "include"
   | "only-paths"
   | "skip-path"
+  | "invalid-name"
   | "unreadable"
   | "outside-root"
   | "dangling"
@@ -103,7 +105,11 @@ export type SkipReason =
   | "not-file";
 
 export interface SkippedPath {
-  /** Path relative to the walk root, `/`-separated. */
+  /**
+   * Path relative to the walk root, `/`-separated. A name that is not valid
+   * UTF-8 cannot be carried as a path string, so for "invalid-name" this is
+   * git's C-style quoted form of the raw bytes (e.g. `"bad\377name.txt"`).
+   */
   path: string;
   reason: SkipReason;
   /** The ignore pattern that excluded the path, when reason is "ignored". */
@@ -258,7 +264,10 @@ function visit(
 
   let entries;
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    // Raw names: on POSIX a directory entry is an arbitrary byte string, and
+    // decoding it as UTF-8 first would turn an invalid name into U+FFFD, which
+    // then fails to open (the file is readable, the decoded name is not).
+    entries = readdirSync(dir, { withFileTypes: true, encoding: "buffer" });
   } catch (error) {
     // An unreadable subdirectory is a skip: the rest of the tree is still
     // worth packing. The root the caller asked for is not optional, though:
@@ -272,10 +281,17 @@ function visit(
     return;
   }
 
+  // A valid name decodes and re-encodes to the same bytes; everything else is
+  // kept only to be reported, never opened under its lossy spelling.
+  const named = entries.map((entry) => ({
+    entry,
+    name: entry.name.toString("utf8"),
+    valid: isUtf8(entry.name),
+  }));
   // The root .gitignore is already part of `rules`; do not load it twice.
   // Checking the already-read directory listing avoids an existsSync (a full
   // path resolution) for every directory.
-  const hasNestedIgnore = entries.some((entry) => entry.name === ".gitignore");
+  const hasNestedIgnore = named.some((item) => item.name === ".gitignore");
   const nested = relDir === "." || !hasNestedIgnore ? [] : loadNestedIgnore(dir, relDir);
   // `--ignore` comes after nested rules so it keeps the documented last word.
   const localRules = [...rules, ...nested, ...context.extraRules];
@@ -283,17 +299,26 @@ function visit(
   // readdir order is filesystem-dependent. Sort for a stable pack, and visit
   // real entries before symlinks so a directory reachable both ways is packed
   // under its real path instead of whichever link the OS listed first.
-  const ordered = [...entries].sort(
+  const ordered = named.sort(
     (a, b) =>
-      Number(a.isSymbolicLink()) - Number(b.isSymbolicLink()) || compareCodeUnits(a.name, b.name),
+      Number(a.entry.isSymbolicLink()) - Number(b.entry.isSymbolicLink()) ||
+      compareCodeUnits(a.name, b.name),
   );
 
-  for (const entry of ordered) {
+  for (const { entry, name, valid } of ordered) {
+    if (!valid) {
+      // The name cannot be addressed by any path surface (a pack path,
+      // --files-from, the JSON output), so packing it under a lossy spelling
+      // would misname it. Report the exact bytes instead of "unreadable".
+      const quoted = quotePathBytes(entry.name);
+      reportSkip(context, relDir === "." ? quoted : `${relDir}/${quoted}`, "invalid-name");
+      continue;
+    }
     // `.git` is never user content: git refuses to track anything inside it,
     // so a `.gitignore` negation (`!**`) must not pack it either.
-    if (entry.name === ".git") continue;
-    const abs = join(dir, entry.name);
-    const absReal = join(dirReal, entry.name);
+    if (name === ".git") continue;
+    const abs = join(dir, name);
+    const absReal = join(dirReal, name);
     const rel = toRelative(context.root, abs);
     // The CLI points this at its own --out / --summary file: a previous run's
     // output must not become part of the next pack. Compare both the literal
@@ -331,7 +356,7 @@ function visit(
         }
         context.pendingLinks.push({ dir: abs, rules: localRules, target });
       } else {
-        visit(abs, localRules, context, join(dirReal, entry.name));
+        visit(abs, localRules, context, join(dirReal, name));
       }
       continue;
     }
@@ -364,7 +389,7 @@ function visit(
       reportSkip(context, rel, "include");
       continue;
     }
-    if (BINARY_EXT.has(extname(entry.name).toLowerCase())) {
+    if (BINARY_EXT.has(extname(name).toLowerCase())) {
       reportSkip(context, rel, "binary");
       continue;
     }

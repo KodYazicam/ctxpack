@@ -506,10 +506,24 @@ function escapeXml(value: string): string {
 }
 
 /**
+ * Characters XML 1.0 cannot carry at all, not even as a character reference
+ * (the Char production excludes them). [escapeXml] drops them from content,
+ * which is the documented behaviour for a file body; a path is an identifier,
+ * so dropping one would let two different files share a single attribute.
+ */
+const XML_UNREPRESENTABLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
+/**
  * Attribute values are normalized by every XML parser: a literal tab,
  * newline, or carriage return becomes a space before the document is read.
  * Character references survive that step, so a path is kept byte-exact.
+ * A character XML cannot represent is shown in the same `\uXXXX` display form
+ * markdown uses, instead of being deleted.
  */
 function escapeXmlAttribute(value: string): string {
-  return escapeXml(value).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;");
+  const visible = value.replace(
+    XML_UNREPRESENTABLE,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return escapeXml(visible).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;");
 }

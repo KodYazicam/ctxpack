@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.7] - 2026-12-19
+
+A markdown-fence performance patch. The fence length is found in one pass, so a file that is one long backtick run no longer stalls the pack.
+
+Related: [#239 - fix(pack): find the markdown fence length in one pass](https://github.com/KodYazicam/ctxpack/pull/239).
+
+### Fixed
+
+- `uniqueFence()` grew the candidate fence one backtick at a time and re-searched the whole content for it, which is quadratic on a run of one repeated character: a 200 KB file of backticks (the default `--max-file-bytes`) took about 26 seconds to pack, and the cost roughly quadrupled when the run doubled. One scan now finds the longest run and the fence is one backtick longer, so the same file packs in milliseconds. A generated or hostile file can easily be a long run of a single character, so packing it should not stall.
+  ([#239](https://github.com/KodYazicam/ctxpack/pull/239), closes
+  [#238](https://github.com/KodYazicam/ctxpack/issues/238))
+
 ## [1.11.6] - 2026-12-19
 
 A symlink-dedupe patch. A link target that is not valid UTF-8 is resolved by its raw bytes, so a directory reachable both directly and through the link is packed once.

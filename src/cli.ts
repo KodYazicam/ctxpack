@@ -16,7 +16,7 @@ import { diffSnapshots, formatDiff, readSnapshotPair } from "./diff.js";
 import { collectStats, formatStats } from "./stats.js";
 import { scanSecrets, type ScanSecretsOutput } from "./mcp-tools.js";
 import { formatSarif } from "./sarif.js";
-import { splitIgnoreLines } from "./gitignore.js";
+import { splitIgnoreLinesBytes, type IgnorePattern } from "./gitignore.js";
 import { combinePathFilters, readPathLists } from "./pathlist.js";
 import { sameFile } from "./samefile.js";
 import { invokedDirectly } from "./main.js";
@@ -717,7 +717,7 @@ function runStats(argv: string[]): number {
       return 1;
     }
   }
-  let ignoreFilePatterns: string[];
+  let ignoreFilePatterns: IgnorePattern[];
   try {
     const configDir = resolvedConfig ? dirname(resolvedConfig) : resolved;
     ignoreFilePatterns = readIgnoreFiles([
@@ -960,7 +960,7 @@ function runSecrets(argv: string[]): number {
       return 1;
     }
   }
-  let ignoreFilePatterns: string[];
+  let ignoreFilePatterns: IgnorePattern[];
   try {
     const configDir = resolvedConfig ? dirname(resolvedConfig) : resolved;
     ignoreFilePatterns = readIgnoreFiles([
@@ -1120,7 +1120,7 @@ export function run(argv: string[]): number {
   const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
   const splitTokens = args.splitTokens ?? config?.splitTokens;
   const header = args.header ?? config?.header;
-  let ignoreFilePatterns: string[];
+  let ignoreFilePatterns: IgnorePattern[];
   try {
     ignoreFilePatterns = readIgnoreFiles([
       ...(config?.ignoreFiles ?? []).map((path) => resolve(configDir, path)),
@@ -1450,20 +1450,22 @@ function writeOutput(path: string, text: string): boolean {
  * like `--ignore` globs; callers place them before the CLI globs so `--ignore`
  * keeps the last word. A missing file is an error: an ignore file that
  * silently contributes nothing would quietly pack what it was meant to hide.
+ * The file is read as raw bytes, so a line that is not valid UTF-8 still
+ * matches the same bytes in a file name, exactly like git.
  */
-function readIgnoreFiles(paths: string[]): string[] {
-  const patterns: string[] = [];
+function readIgnoreFiles(paths: string[]): IgnorePattern[] {
+  const patterns: IgnorePattern[] = [];
   for (const path of paths) {
     const abs = resolve(path);
-    let text: string;
+    let data: Buffer;
     try {
-      text = readFileSync(abs, "utf8");
+      data = readFileSync(abs);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`cannot read ignore file ${abs}: ${message}`);
     }
     // Same line rules as .gitignore, including CRLF and a final CR.
-    patterns.push(...splitIgnoreLines(text));
+    patterns.push(...splitIgnoreLinesBytes(data));
   }
   return patterns;
 }

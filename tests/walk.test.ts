@@ -220,6 +220,26 @@ describe("walkFiles odd names", () => {
     expect(files.map((file) => file.path)).toEqual([".gitignore", "keep.log.txt"]);
     expect(skips).toEqual([{ path: '"bad\\377name.log"', reason: "ignored", pattern: "*.log" }]);
   });
+
+  it.skipIf(noRawBytes)("matches an ignore line that is not valid UTF-8 as raw bytes", () => {
+    const root = temp("ctxpack-raw-ignore-bytes-");
+    // A Latin-1 encoded pattern and file name: the line is not valid UTF-8,
+    // and a lossy decode of it could never match the file's bytes again.
+    writeFileSync(join(root, ".gitignore"), Buffer.from("caf\xe9.txt\n", "latin1"));
+    writeFileSync(
+      Buffer.concat([Buffer.from(`${root}/`), Buffer.from("caf\xe9.txt", "latin1")]),
+      "ignored\n",
+    );
+    // The UTF-8 spelling is a different byte string, so it stays.
+    writeFileSync(join(root, "café.txt"), "kept\n");
+
+    const skips: SkippedPath[] = [];
+    const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+    expect(files.map((file) => file.path)).toEqual([".gitignore", "café.txt"]);
+    expect(skips).toEqual([
+      { path: '"caf\\351.txt"', reason: "ignored", pattern: '"caf\\351.txt"' },
+    ]);
+  });
 });
 
 describe("walkFiles ordering", () => {

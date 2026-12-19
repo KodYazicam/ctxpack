@@ -1,4 +1,5 @@
 import { extname } from "node:path";
+import type { IgnorePattern } from "./gitignore.js";
 import { quotedComponentBytes } from "./rawpath.js";
 import { assertRoot } from "./pack.js";
 import { filterSecretFiles } from "./secret-files.js";
@@ -11,7 +12,7 @@ export interface StatsOptions {
   /** How many entries the largest-file list holds. Defaults to 10. */
   top?: number;
   include?: string[];
-  ignore?: string[];
+  ignore?: IgnorePattern[];
   maxFileBytes?: number;
   /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;

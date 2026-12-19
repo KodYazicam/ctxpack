@@ -23,6 +23,7 @@ import {
   loadIgnoreRules,
   loadNestedIgnore,
   toRelative,
+  type IgnorePattern,
   type IgnoreRule,
 } from "./gitignore.js";
 
@@ -56,7 +57,7 @@ const BINARY_EXT = new Set([
 
 export interface WalkOptions {
   root: string;
-  extraIgnore?: string[];
+  extraIgnore?: IgnorePattern[];
   maxFileBytes?: number;
   include?: string[];
   /**

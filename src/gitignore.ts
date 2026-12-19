@@ -1,6 +1,14 @@
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { quotedComponentBytes } from "./rawpath.js";
+import { displayPathBytes, quotedComponentBytes } from "./rawpath.js";
+
+/**
+ * One ignore pattern: text from the CLI or config, or the raw bytes of a line
+ * from an ignore file. A `.gitignore` may hold any byte a file name can, and
+ * git matches it byte for byte, so a line that is not valid UTF-8 must not be
+ * decoded: a lossy decode can never match the same raw name again.
+ */
+export type IgnorePattern = string | Buffer;
 
 export interface IgnoreSegment {
   globstar: boolean;
@@ -77,7 +85,7 @@ export function loadIgnoreRules(
 ): IgnoreRule[] {
   // `--no-default-ignores` disables only this built-in list: the project's
   // .gitignore files and --ignore still apply.
-  const lines: string[] =
+  const lines: IgnorePattern[] =
     options.defaults === false ? [] : [...DEFAULT_IGNORES, ...DEFAULT_SECRET_IGNORES];
   const gitignore = join(root, ".gitignore");
   if (existsSync(gitignore)) {
@@ -90,7 +98,7 @@ export function loadIgnoreRules(
  * Compile extra ignore globs on their own (e.g. `--ignore`). The caller can
  * evaluate them after the per-directory rules so they keep the last word.
  */
-export function compileIgnorePatterns(patterns: string[]): IgnoreRule[] {
+export function compileIgnorePatterns(patterns: IgnorePattern[]): IgnoreRule[] {
   return compileLines(patterns, "");
 }
 
@@ -256,32 +264,44 @@ function commonDir(gitDir: string): string {
   }
 }
 
-function readLines(file: string | Buffer): string[] {
-  let text: string;
+function readLines(file: string | Buffer): Buffer[] {
+  let data: Buffer;
   try {
-    text = readFileSync(file, "utf8");
+    // Raw bytes, never a decoded string: git matches an ignore pattern against
+    // the file name byte for byte, and a pattern line may itself hold bytes
+    // that are not valid UTF-8 (a Latin-1 encoded name, for example).
+    data = readFileSync(file);
   } catch {
     // A .gitignore that is a directory, unreadable, or removed between the
     // existsSync check and the read contributes no rules instead of failing
     // the whole pack.
     return [];
   }
-  return splitIgnoreLines(text);
+  return splitIgnoreLinesBytes(data);
 }
 
 /**
- * Lines of an ignore file, split like git: on LF only, with exactly one
- * trailing CR removed from each line. A CRLF file therefore behaves like an LF
- * one, and so does a final line that ends in CR without a newline. A CR in the
- * middle of a line, or two of them at the end, stay part of the pattern, which
- * is what git does too. A leading UTF-8 BOM is dropped.
+ * Lines of an ignore file, split exactly like git: on LF only, with exactly
+ * one trailing CR removed from each line, and a leading UTF-8 BOM dropped. A
+ * CR in the middle of a line, or two of them at the end, stay part of the
+ * pattern, which is what git does too. Lines stay raw bytes: see
+ * [IgnorePattern].
  */
-export function splitIgnoreLines(text: string): string[] {
-  const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  return withoutBom.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+export function splitIgnoreLinesBytes(text: Buffer): Buffer[] {
+  const start = text.length >= 3 && text[0] === 0xef && text[1] === 0xbb && text[2] === 0xbf ? 3 : 0;
+  const lines: Buffer[] = [];
+  let from = start;
+  for (let i = start; i <= text.length; i += 1) {
+    if (i === text.length || text[i] === 0x0a) {
+      const end = i > from && text[i - 1] === 0x0d ? i - 1 : i;
+      lines.push(text.subarray(from, end));
+      from = i + 1;
+    }
+  }
+  return lines;
 }
 
-function compileLines(lines: string[], base: string): IgnoreRule[] {
+function compileLines(lines: IgnorePattern[], base: string): IgnoreRule[] {
   const rules: IgnoreRule[] = [];
   for (const line of lines) {
     const rule = compileRule(line, base);
@@ -323,43 +343,43 @@ function partBytes(part: string): Uint8Array {
   return bytes;
 }
 
-function compileRule(rawLine: string, base: string): IgnoreRule | null {
-  let line = stripTrailingSpaces(rawLine);
-  if (line === "" || line.length > MAX_PATTERN_LENGTH) return null;
+function compileRule(rawLine: IgnorePattern, base: string): IgnoreRule | null {
+  let line = stripTrailingSpaces(patternBytes(rawLine));
+  if (line.length === 0 || line.length > MAX_PATTERN_LENGTH) return null;
   // Only a leading # starts a comment; \# is a literal hash.
-  if (line.startsWith("#")) return null;
+  if (line[0] === 0x23) return null;
 
   let negated = false;
-  if (line.startsWith("!")) {
+  if (line[0] === 0x21) {
     negated = true;
     line = line.slice(1);
-    if (line === "") return null;
+    if (line.length === 0) return null;
   }
 
   let directoryOnly = false;
   if (endsWithUnescapedSlash(line)) {
     directoryOnly = true;
     line = line.slice(0, -1);
-    if (line === "") return null;
+    if (line.length === 0) return null;
   }
 
   let anchored = false;
-  if (line.startsWith("/")) {
+  if (line[0] === 0x2f) {
     anchored = true;
     line = line.slice(1);
-    if (line === "") return null;
+    if (line.length === 0) return null;
   }
 
   // Git decides anchoring with a plain "does the pattern contain a slash"
   // check, even when that slash sits inside a bracket expression.
-  if (line.includes("/")) anchored = true;
+  if (line.includes(0x2f)) anchored = true;
 
   // Split on unescaped slashes outside bracket expressions. A backslash
   // escapes the next character so \! / \# / \* stay literal, while \/ behaves
   // like a separator (a path component can never contain a slash). A slash
   // inside `[...]` is a class member, not a separator: `[a/b].txt` matches
   // `a.txt`, exactly like git's wildmatch.
-  const rawSegments = splitPatternSegments(utf8Bytes(line));
+  const rawSegments = splitPatternSegments(line);
 
   const baseSegments = base
     ? base
@@ -379,7 +399,20 @@ function compileRule(rawLine: string, base: string): IgnoreRule | null {
     ? [...baseSegments, ...compiled]
     : [...baseSegments, GLOBSTAR, ...compiled];
 
-  return { negated, directoryOnly, pattern: rawLine, segments };
+  return { negated, directoryOnly, pattern: patternDisplay(rawLine), segments };
+}
+
+/**
+ * The bytes a pattern is matched as: a string from the CLI or config is UTF-8
+ * encoded, an ignore-file line is already the exact bytes git matches.
+ */
+function patternBytes(line: IgnorePattern): number[] {
+  return typeof line === "string" ? utf8Bytes(line) : Array.from(line);
+}
+
+/** A pattern for a diagnostic message: raw bytes in the path display form. */
+function patternDisplay(line: IgnorePattern): string {
+  return typeof line === "string" ? line : displayPathBytes(line);
 }
 
 function literalSegment(part: string): IgnoreSegment {
@@ -454,21 +487,21 @@ function compileSegment(raw: number[], minOne = false): IgnoreSegment {
 /**
  * Trailing spaces are ignored unless escaped with a backslash, matching git.
  */
-function stripTrailingSpaces(line: string): string {
+function stripTrailingSpaces(line: number[]): number[] {
   let end = line.length;
-  while (end > 0 && line[end - 1] === " ") {
+  while (end > 0 && line[end - 1] === 0x20) {
     let backslashes = 0;
-    for (let i = end - 2; i >= 0 && line[i] === "\\"; i -= 1) backslashes += 1;
+    for (let i = end - 2; i >= 0 && line[i] === 0x5c; i -= 1) backslashes += 1;
     if (backslashes % 2 === 1) break;
     end -= 1;
   }
   return line.slice(0, end);
 }
 
-function endsWithUnescapedSlash(line: string): boolean {
-  if (!line.endsWith("/")) return false;
+function endsWithUnescapedSlash(line: number[]): boolean {
+  if (line[line.length - 1] !== 0x2f) return false;
   let backslashes = 0;
-  for (let i = line.length - 2; i >= 0 && line[i] === "\\"; i -= 1) backslashes += 1;
+  for (let i = line.length - 2; i >= 0 && line[i] === 0x5c; i -= 1) backslashes += 1;
   return backslashes % 2 === 0;
 }
 

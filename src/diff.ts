@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { IgnorePattern } from "./gitignore.js";
 import { estimateTokens } from "./tokens.js";
 import { pack } from "./pack.js";
 import { compareCodeUnits } from "./order.js";
@@ -53,7 +54,7 @@ export interface SnapshotDiff {
 export interface SnapshotOptions {
   maxTokens?: number;
   include?: string[];
-  ignore?: string[];
+  ignore?: IgnorePattern[];
   maxFileBytes?: number;
   defaultIgnores?: boolean;
   /** CLI-only escape hatch for the secret-file denylist. */

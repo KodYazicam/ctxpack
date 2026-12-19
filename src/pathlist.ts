@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { sep } from "node:path";
-import { listedPathEntry } from "./rawpath.js";
+import { displayPathBytes, listedPathLine } from "./rawpath.js";
 
 /**
  * Normalize a path from a file list exactly like the walker normalizes its
@@ -40,7 +40,11 @@ function parsePathListBytes(data: Buffer): string[] {
       ? data.subarray(3)
       : data;
   const entries: Buffer[] = [];
-  if (text.includes(0)) {
+  // A NUL-separated list is git's -z output: every entry is the raw path, never
+  // quoted, so it is only put into the display form. A newline-separated list
+  // may contain git's whole-path quoting, which [listedPathLine] decodes.
+  const nulSeparated = text.includes(0);
+  if (nulSeparated) {
     let start = 0;
     for (let i = 0; i <= text.length; i += 1) {
       if (i === text.length || text[i] === 0) {
@@ -59,7 +63,9 @@ function parsePathListBytes(data: Buffer): string[] {
       }
     }
   }
-  return entries.filter((entry) => entry.length > 0).map(listedPathEntry);
+  return entries
+    .filter((entry) => entry.length > 0)
+    .map((entry) => (nulSeparated ? displayPathBytes(entry) : listedPathLine(entry)));
 }
 
 export interface ReadPathListsOptions {

@@ -169,6 +169,24 @@ describe("walker matches git's ignored-file decisions", () => {
       expect(ours).toEqual(gitIgnoredAwareFiles(root));
     });
   }
+
+  // An ignore file is bytes, not text: a line that is not valid UTF-8 still
+  // matches the same bytes in a file name, exactly like git's wildmatch. A
+  // lossy UTF-8 decode would turn the pattern into U+FFFD and never match.
+  const noRawBytes = process.platform === "darwin" || process.platform === "win32";
+  it.skipIf(noRawBytes)("matches git when an ignore line is not valid UTF-8", () => {
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-vs-git-raw-"));
+    execFileSync("git", ["-C", root, "init", "-q"]);
+    writeFileSync(join(root, ".gitignore"), Buffer.from("caf\xe9.txt\n", "latin1"));
+    writeFileSync(
+      Buffer.concat([Buffer.from(`${root}/`), Buffer.from("caf\xe9.txt", "latin1")]),
+      "x\n",
+    );
+    writeFileSync(join(root, "café.txt"), "x\n");
+    writeFileSync(join(root, "keep.txt"), "x\n");
+    const ours = walkFiles({ root }).map((file) => file.path).sort();
+    expect(ours).toEqual(gitIgnoredAwareFiles(root));
+  });
 });
 
 // Random pattern/tree combinations, generated from a fixed seed so a failure

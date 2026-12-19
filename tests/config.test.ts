@@ -215,6 +215,30 @@ describe("config file", () => {
     expect(errors).toContain("keep    README.md");
   });
 
+  it.skipIf(process.platform === "darwin" || process.platform === "win32")(
+    "reads an ignore file as raw bytes, matching a raw-byte file name",
+    () => {
+      const root = fixture();
+      const ignoreFile = join(root, ".ctxignore");
+      writeFileSync(ignoreFile, Buffer.from("raw\xff.txt\n", "latin1"));
+      writeFileSync(
+        Buffer.concat([Buffer.from(`${root}/`), Buffer.from("raw\xff.txt", "latin1")]),
+        "hidden\n",
+      );
+      writeFileSync(join(root, "raw.txt"), "kept\n");
+      const { code, errors } = runCaptured([
+        root,
+        "--dry-run",
+        "--verbose",
+        "--ignore-file",
+        ignoreFile,
+      ]);
+      expect(code).toBe(0);
+      expect(errors).not.toContain('keep    "raw\\377.txt"');
+      expect(errors).toContain("keep    raw.txt");
+    },
+  );
+
   it("fails on an unreadable ignore file", () => {
     const root = fixture({ ignoreFiles: ["missing.ignore"] });
     const { code, errors } = runCaptured([root]);

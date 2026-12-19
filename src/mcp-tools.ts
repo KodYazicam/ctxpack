@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import type { IgnorePattern } from "./gitignore.js";
 import { findSecrets, type SecretHit } from "./secrets.js";
 import { filterSecretFiles } from "./secret-files.js";
 import { assertRoot, pack, type OutputFormat, type PackResult } from "./pack.js";
@@ -50,7 +51,7 @@ export interface ScanSecretsInput {
   text?: string;
   root?: string;
   include?: string[];
-  ignore?: string[];
+  ignore?: IgnorePattern[];
   maxFileBytes?: number;
   /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;

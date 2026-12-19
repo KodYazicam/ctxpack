@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import type { IgnorePattern } from "./gitignore.js";
 import { estimateTokens } from "./tokens.js";
 import { redactSecrets, findSecrets, type SecretHit } from "./secrets.js";
 import { filterSecretFiles } from "./secret-files.js";
@@ -10,7 +11,7 @@ export interface PackOptions {
   root: string;
   maxTokens?: number;
   format?: OutputFormat;
-  extraIgnore?: string[];
+  extraIgnore?: IgnorePattern[];
   include?: string[];
   /** Apply the built-in noise ignores. Defaults to true. Secret files are always skipped. */
   defaultIgnores?: boolean;

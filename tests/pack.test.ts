@@ -345,6 +345,20 @@ describe("pack", () => {
     expect(xml.output).toContain('path="tab&#9;name.txt"');
   });
 
+  it("keeps an XML-unrepresentable path character as display text", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-path-"));
+    writeFileSync(join(dir, "a\u0001b.txt"), "one\n");
+    writeFileSync(join(dir, "ab.txt"), "two\n");
+    writeFileSync(join(dir, "non\uFFFechar.txt"), "three\n");
+    const xml = pack({ root: dir, format: "xml", tree: false });
+    // XML 1.0 cannot carry these characters at all, but the path attribute is
+    // the file's identifier: the display form keeps the two files distinct
+    // instead of both collapsing to "ab.txt".
+    expect(xml.output).toContain('path="a\\u0001b.txt"');
+    expect(xml.output).toContain('path="non\\ufffechar.txt"');
+    expect(xml.output.match(/path="ab\.txt"/g)).toHaveLength(1);
+  });
+
   it("keeps a carriage return in xml content as a character reference", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-cr-"));
     writeFileSync(join(dir, "crlf.txt"), "a\r\nb\rc\n");

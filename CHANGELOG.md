@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.11] - 2026-12-19
+
+An XML path patch. A character XML 1.0 cannot carry is shown in the display form instead of being dropped, so two files never share one path attribute.
+
+Related: [#247 - fix(pack): keep an XML-unrepresentable path character as display text](https://github.com/KodYazicam/ctxpack/pull/247).
+
+### Fixed
+
+- The `<file path="…">` attribute dropped every character XML 1.0 cannot represent at all (C0 controls except tab, LF, and CR; U+FFFE; U+FFFF), so `a\u0001b.txt` and `ab.txt` both rendered as `path="ab.txt"` and a consumer could not tell them apart. Tab and newline already survived as character references; the rest now use the same `\uXXXX` display form markdown shows, so the attribute stays an unambiguous identifier. File content is unchanged: it still drops what XML cannot carry.
+  ([#247](https://github.com/KodYazicam/ctxpack/pull/247), closes
+  [#246](https://github.com/KodYazicam/ctxpack/issues/246))
+
 ## [1.11.10] - 2026-12-19
 
 A secret-redaction patch. A Tailscale key is matched by its documented two-segment shape, so a real key is redacted whole instead of missed or cut at the dash.

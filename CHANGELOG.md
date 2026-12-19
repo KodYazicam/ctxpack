@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.3] - 2026-12-19
+
+A display-safety patch. Error messages now escape control characters like the reports already did, so a repository-controlled path or config key cannot drive the terminal.
+
+Related: [#218 - fix(cli): escape control characters in error messages](https://github.com/KodYazicam/ctxpack/pull/218).
+
+### Fixed
+
+- A CLI error message escapes control characters before printing: a config key, an ignore-file name, a git stderr line, or an output path from the packed tree can no longer inject ANSI/OSC sequences into the terminal, forge an extra line, or reorder the displayed text. U+2028 and U+2029 are escaped with the rest of the display text too, since some terminals, editors, and renderers break the line on them.
+  ([#218](https://github.com/KodYazicam/ctxpack/pull/218), closes
+  [#217](https://github.com/KodYazicam/ctxpack/issues/217))
+
 ## [1.10.2] - 2026-12-18
 
 A performance and budget-edge patch. Two scans that were quadratic on adversarial input stay linear, and a tight token budget no longer empties the pack while a smaller file would fit.

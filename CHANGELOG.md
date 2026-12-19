@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.8] - 2026-12-19
+
+A secret-redaction patch. A quoted value is followed to its matching quote, so a secret that contains the other quote or an escaped quote is redacted as a whole instead of being missed or cut short.
+
+Related: [#241 - fix(secrets): redact a quoted value that contains a quote or an escape](https://github.com/KodYazicam/ctxpack/pull/241).
+
+### Fixed
+
+- The quoted-value patterns stopped at the first quote of any kind. A value containing the other quote (`password = "it's…"`, `dbPassword: "it's…"`) matched nothing, so it was packed in clear; a value containing an escaped closing quote (`password: "abcdefgh\"ijkl"`) matched only up to the escape, so the head was redacted and the tail stayed in the output while the run reported a redaction. The value now runs to the first unescaped matching quote (an escape is consumed as a pair and never crosses a line), and the unquoted patterns also accept quote characters inside a value (`KEY=ab'cd123456`).
+  ([#241](https://github.com/KodYazicam/ctxpack/pull/241), closes
+  [#240](https://github.com/KodYazicam/ctxpack/issues/240))
+
 ## [1.11.7] - 2026-12-19
 
 A markdown-fence performance patch. The fence length is found in one pass, so a file that is one long backtick run no longer stalls the pack.

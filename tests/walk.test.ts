@@ -143,6 +143,43 @@ describe("walkFiles skip diagnostics", () => {
   });
 });
 
+describe("walkFiles odd names", () => {
+  // APFS and NTFS require valid UTF-8 names, so a raw-byte name is POSIX-only.
+  const noRawBytes = process.platform === "darwin" || process.platform === "win32";
+
+  it("packs a valid non-ASCII name", () => {
+    const root = temp("ctxpack-unicode-names-");
+    writeFileSync(join(root, "é.txt"), "e\n");
+    writeFileSync(join(root, "日本.txt"), "j\n");
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["é.txt", "日本.txt"]);
+  });
+
+  it.skipIf(noRawBytes)("reports a name that is not valid UTF-8 instead of unreadable", () => {
+    const root = temp("ctxpack-raw-name-");
+    writeFileSync(join(root, "ok.txt"), "ok\n");
+    const name = Buffer.from("bad\xffname.txt", "latin1");
+    writeFileSync(Buffer.concat([Buffer.from(`${root}/`), name]), "hello\n");
+
+    const skips: SkippedPath[] = [];
+    const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+    expect(files.map((file) => file.path)).toEqual(["ok.txt"]);
+    expect(skips).toEqual([{ path: '"bad\\377name.txt"', reason: "invalid-name" }]);
+  });
+
+  it.skipIf(noRawBytes)("prunes an invalid directory name once, with its parent", () => {
+    const root = temp("ctxpack-raw-dir-");
+    mkdirSync(join(root, "sub"));
+    const dir = Buffer.concat([Buffer.from(`${join(root, "sub")}/`), Buffer.from("d\xff", "latin1")]);
+    mkdirSync(dir);
+    writeFileSync(Buffer.concat([dir, Buffer.from("/inside.txt")]), "x\n");
+
+    const skips: SkippedPath[] = [];
+    const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+    expect(files).toEqual([]);
+    expect(skips).toEqual([{ path: 'sub/"d\\377"', reason: "invalid-name" }]);
+  });
+});
+
 describe("walkFiles ordering", () => {
   it("sorts by code unit, not the runtime locale", () => {
     const root = temp("ctxpack-order-");

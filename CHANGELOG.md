@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.10] - 2026-12-19
+
+A secret-redaction patch. A Tailscale key is matched by its documented two-segment shape, so a real key is redacted whole instead of missed or cut at the dash.
+
+Related: [#245 - fix(secrets): match a Tailscale key by its documented two-segment shape](https://github.com/KodYazicam/ctxpack/pull/245).
+
+### Fixed
+
+- The Tailscale pattern expected one alphanumeric segment after the key type, but a key is `tskey-<type>-<identifier>-<secret>` (Tailscale's docs example: `tskey-api-abcDEF1CNTRL-091234567890ABCDEF`; secretlint and TruffleHog match the same structure). A real key whose identifier is shorter than 20 characters was not redacted at all, and one with a 20+ character identifier was half-redacted: the match stopped at the dash, the secret segment stayed in the output, and the run still reported a redaction. Both body segments are bounded now, and the second is optional so a legacy single-segment key stays covered.
+  ([#245](https://github.com/KodYazicam/ctxpack/pull/245), closes
+  [#244](https://github.com/KodYazicam/ctxpack/issues/244))
+
 ## [1.11.9] - 2026-12-19
 
 An ignore-file byte patch. An ignore line that is not valid UTF-8 is matched as raw bytes, so it hides the file it names exactly like git.

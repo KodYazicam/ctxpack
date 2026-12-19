@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +27,8 @@ interface ActionRun {
   stderr: string;
   args: string[] | null;
   outputs: string;
+  /** Temporary working directory of the run, for inspecting written files. */
+  dir: string;
 }
 
 function runAction(overrides: Record<string, string> = {}): ActionRun {
@@ -99,6 +101,7 @@ function runAction(overrides: Record<string, string> = {}): ActionRun {
     stderr: `${result.stdout ?? ""}${result.stderr ?? ""}`,
     args: readLog(),
     outputs: readFileSync(outputFile, "utf8"),
+    dir,
   };
 }
 
@@ -217,6 +220,36 @@ describe("composite action", () => {
     expect(run.status).not.toBe(0);
     expect(run.stderr).toContain("must be different files");
     expect(run.args).toBeNull();
+  });
+
+  it("hands an explicit summary path to the CLI instead of copying over it", () => {
+    // The CLI compares the real files, so a summary that resolves to the pack
+    // (a different spelling, a symlink, a hard link) is rejected there. A
+    // post-run `cp` would bypass that check, so the path must reach the CLI.
+    const run = runAction({ INPUT_SUMMARY: "summary.json" });
+    expect(run.status).toBe(0);
+    const args = run.args as string[];
+    const summaryAt = args.indexOf("--summary");
+    expect(summaryAt).toBeGreaterThanOrEqual(0);
+    expect(args[summaryAt + 1]).toBe("summary.json");
+    expect(args.some((arg) => arg.includes("ctxpack-summary"))).toBe(false);
+    expect(readFileSync(join(run.dir, "summary.json"), "utf8")).toContain('"tokens": 12');
+    expect(run.outputs).toContain("tokens=12");
+    expect(run.outputs).toContain("files=3");
+    expect(run.outputs).toContain("summary=summary.json");
+  });
+
+  it("uses a temp summary for the outputs when no path is given", () => {
+    const run = runAction();
+    expect(run.status).toBe(0);
+    const args = run.args as string[];
+    const summaryAt = args.indexOf("--summary");
+    expect(summaryAt).toBeGreaterThanOrEqual(0);
+    expect(args[summaryAt + 1]).toContain("ctxpack-summary");
+    expect(run.outputs).toContain("tokens=12");
+    expect(run.outputs).toContain("files=3");
+    // The temp file is removed after its outputs are read.
+    expect(readdirSync(run.dir).filter((name) => name.startsWith("ctxpack-summary"))).toEqual([]);
   });
 
   it("splits comma- and newline-separated globs", () => {

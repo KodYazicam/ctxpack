@@ -318,6 +318,20 @@ describe("pack", () => {
     expect(xml.output).toContain('path="tab&#9;name.txt"');
   });
 
+  it("keeps a carriage return in xml content as a character reference", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-cr-"));
+    writeFileSync(join(dir, "crlf.txt"), "a\r\nb\rc\n");
+    const xml = pack({ root: dir, format: "xml", tree: false });
+    // Every XML parser normalizes a literal CR (CRLF and a lone CR become
+    // LF) before reading the document; only a character reference survives.
+    expect(xml.output).toContain("a&#13;\nb&#13;c\n");
+    expect(xml.output).not.toContain("\r");
+    // The header is content too, and goes through the same escape.
+    const header = pack({ root: dir, format: "xml", tree: false, header: "one\rtwo" });
+    expect(header.output).toContain("<header>one&#13;two</header>");
+    expect(header.output).not.toContain("\r");
+  });
+
   it("respects token budget by dropping low-priority files", () => {
     const root = fixture();
     const tiny = pack({ root, maxTokens: 80, format: "markdown", tree: false });

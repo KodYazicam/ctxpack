@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.6] - 2026-12-19
+
+A symlink-dedupe patch. A link target that is not valid UTF-8 is resolved by its raw bytes, so a directory reachable both directly and through the link is packed once.
+
+Related: [#237 - fix(walk): resolve a link target as raw bytes so a directory is packed once](https://github.com/KodYazicam/ctxpack/pull/237).
+
+### Fixed
+
+- A directory whose name is not valid UTF-8 was packed twice when a symlink pointed at it. `realpathSync(link)` decodes the target to a lossy string and fails, and the fallback read the link target as a string too, so the walker's `seen` set held two keys for one directory. The target is now read as raw bytes and only converted to a string when the normalized result is valid UTF-8, so the second visit is recognized as a duplicate and reported as a `seen` skip under `--verbose`.
+  ([#237](https://github.com/KodYazicam/ctxpack/pull/237), closes
+  [#236](https://github.com/KodYazicam/ctxpack/issues/236))
+
 ## [1.11.5] - 2026-12-19
 
 A secret-redaction patch. camelCase key names are redacted like their snake_case counterparts, so `accessToken` and `dbPassword` no longer leak their values into a pack.

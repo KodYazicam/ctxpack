@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.4] - 2026-12-19
+
+A file-name reporting patch. A directory entry that is not valid UTF-8 is reported honestly instead of being called unreadable.
+
+Related: [#220 - fix(walk): report a non-UTF-8 file name instead of calling it unreadable](https://github.com/KodYazicam/ctxpack/pull/220).
+
+### Fixed
+
+- A file or directory whose name is not valid UTF-8 is skipped as `invalid-name` and shown with git's C-style quoting (`"bad\377name.txt"`) instead of being dropped as `unreadable`: the name was decoded with U+FFFD, so the following `stat`/`open` failed on a spelling that does not exist, even though the file is readable. Valid names, including non-ASCII ones, are packed exactly as before. Such a name still cannot be addressed by the pack tree, `--files-from`, or the JSON output; that limitation is documented in the README.
+  ([#220](https://github.com/KodYazicam/ctxpack/pull/220), refs
+  [#219](https://github.com/KodYazicam/ctxpack/issues/219))
+
 ## [1.10.3] - 2026-12-19
 
 A display-safety patch. Error messages now escape control characters like the reports already did, so a repository-controlled path or config key cannot drive the terminal.

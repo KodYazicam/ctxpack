@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.5] - 2026-12-19
+
+A secret-redaction patch. camelCase key names are redacted like their snake_case counterparts, so `accessToken` and `dbPassword` no longer leak their values into a pack.
+
+Related: [#235 - fix(secrets): redact camelCase keys such as accessToken and dbPassword](https://github.com/KodYazicam/ctxpack/pull/235).
+
+### Fixed
+
+- The generic assignment patterns required a non-letter boundary around the sensitive word, which a camelCase key never has, so `accessToken: "…"`, `dbPassword = "…"`, `clientSecret`, and `stripeApiKey` were packed unredacted. A case-sensitive pattern for the `Password`/`Passwd`/`Secret`/`Token`/`ApiKey` suffixes now covers both the quoted and the unquoted form, in code and in YAML. Count and cursor names that end in a suffix (`maxToken`, `nextPageToken`, `pageToken`) are deliberately left alone, and so is a name where the suffix is not at the end (`passwordHash`, `tokenCount`).
+  ([#235](https://github.com/KodYazicam/ctxpack/pull/235), closes
+  [#234](https://github.com/KodYazicam/ctxpack/issues/234))
+
 ## [1.11.4] - 2026-12-19
 
 A split-series naming patch. The stale-part cleanup matches exactly the names a split writes, so a zero-padded archive is kept, and a trailing separator in `--out` or `--summary` is rejected instead of writing hidden parts.

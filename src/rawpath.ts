@@ -46,12 +46,45 @@ export function quotedComponentBytes(part: string): Buffer | undefined {
 }
 
 /**
- * One entry of a path list (git ls-files output, raw or quoted) in the
- * display form. A quoted component is decoded when it carries escapes: git
- * quotes non-ASCII bytes by default, and the decoded name is what the walker
- * reports. A component that is not valid UTF-8 is re-quoted, so a raw
- * NUL-separated list (`git ls-files -z`) and a quoted list address the same
- * files.
+ * The bytes of a whole git-quoted path, or undefined when the entry is not
+ * one. Git quotes a complete path as a single unit (`"dir\303\266/file.txt"`),
+ * so the quotes wrap the separators too. An interior unescaped quote marks a
+ * per-component display form (`"bad\377name"/x`), not one quoted path: git
+ * escapes an embedded quote. A bare quoted word without an escape (`"abc"`)
+ * is a literal file name, since git never quotes a path that needs no escape.
+ */
+function wholeQuotedPath(entry: Buffer): Buffer | undefined {
+  if (entry.length < 2 || entry[0] !== 0x22 || entry[entry.length - 1] !== 0x22) return undefined;
+  if (!isUtf8(entry)) return undefined;
+  const text = entry.toString("utf8");
+  if (!text.slice(1, -1).includes("\\")) return undefined;
+  for (let i = 1; i < text.length - 1; i += 1) {
+    if (text[i] !== '"') continue;
+    let backslashes = 0;
+    for (let j = i - 1; j >= 0 && text[j] === "\\"; j -= 1) backslashes += 1;
+    if (backslashes % 2 === 0) return undefined;
+  }
+  const bytes = unquotePathBytes(text);
+  return bytes === null || bytes.length === 0 ? undefined : bytes;
+}
+
+/**
+ * One entry of a newline-separated path list (git ls-files without -z) in the
+ * display form. A fully quoted entry is one path quoted as a whole, so it is
+ * decoded before it is split into components; anything else is raw or a
+ * per-component display form and is handled by [listedPathEntry].
+ */
+export function listedPathLine(entry: Buffer): string {
+  const whole = wholeQuotedPath(entry);
+  return whole === undefined ? listedPathEntry(entry) : displayPathBytes(whole);
+}
+
+/**
+ * One entry of a path list in the display form, component by component. A
+ * quoted component is decoded when it carries escapes: git quotes non-ASCII
+ * bytes by default, and the decoded name is what the walker reports. A
+ * component that is not valid UTF-8 is re-quoted, so a raw NUL-separated list
+ * (`git ls-files -z`) and a quoted list address the same files.
  */
 export function listedPathEntry(entry: Buffer): string {
   return splitPathBytes(entry)

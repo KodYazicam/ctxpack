@@ -93,6 +93,32 @@ describe("readPathLists", () => {
     expect(readPathLists([quoted])).toEqual(['"bad\\377name.txt"', "café.txt"]);
   });
 
+  it("decodes git's whole-path quoting across a separator", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
+    const quoted = join(dir, "quoted-dir.txt");
+    // git quotes the whole path at once, so the quotes wrap the separator too.
+    writeFileSync(quoted, '"d\\303\\266/file.txt"\n');
+    expect(readPathLists([quoted])).toEqual(["dö/file.txt"]);
+
+    // An embedded quote is escaped inside the one quoted path.
+    writeFileSync(quoted, '"a\\"b/file.txt"\n');
+    expect(readPathLists([quoted])).toEqual(['a"b/file.txt']);
+  });
+
+  it("keeps a NUL-separated entry literal, as git -z emits it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
+    const raw = join(dir, "raw-literal.bin");
+    writeFileSync(raw, Buffer.from('"caf\\303\\251.txt"\0', "utf8"));
+    expect(readPathLists([raw])).toEqual(['"caf\\303\\251.txt"']);
+  });
+
+  it("does not treat a per-component display form as one quoted path", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
+    const quoted = join(dir, "display-form.txt");
+    writeFileSync(quoted, '"bad\\377"/"worse\\376"\n');
+    expect(readPathLists([quoted])).toEqual(['"bad\\377"/"worse\\376"']);
+  });
+
   it("reports an unreadable list instead of silently contributing nothing", () => {
     const missing = join(mkdtempSync(join(tmpdir(), "ctxpack-pathlist-")), "missing.txt");
     expect(() => readPathLists([missing])).toThrow(/cannot read files-from/);

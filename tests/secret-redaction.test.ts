@@ -185,6 +185,28 @@ describe("secret redaction gaps", () => {
     );
   });
 
+  it("redacts a quoted value that contains a quote or an escape", () => {
+    // The value ends at its matching quote, not at the first quote of any
+    // kind: the other quote is ordinary content, and an escaped quote is not
+    // the end. The old class excluded both quotes, so it missed the whole
+    // value or stopped at the escape and left the tail in the output.
+    const cases: Array<[string, string]> = [
+      [`password = "it's-a-secret-value"`, `password = "[REDACTED]"`],
+      [`password = 'ab"cd123456'`, `password = '[REDACTED]'`],
+      [`dbPassword: "it's-a-secret"`, `dbPassword: "[REDACTED]"`],
+      [`password: "abcdefgh\\"ijklmnop"`, `password: "[REDACTED]"`],
+      [`dbPassword = "abcdefgh\\"ijklmnop"`, `dbPassword = "[REDACTED]"`],
+      [`password: "a\\\\b\\"cd123456"`, `password: "[REDACTED]"`],
+      [`DB_PASSWORD=ab'cd123456ef`, `DB_PASSWORD=[REDACTED]`],
+      [`dbPassword=ab'cd123456ef`, `dbPassword=[REDACTED]`],
+    ];
+    for (const [input, expected] of cases) {
+      expect(redactSecrets(input).text, input).toBe(expected);
+    }
+    // A value shorter than the floor stays alone when nothing follows it.
+    expect(redactSecrets(`password: "short"`).text).toBe(`password: "short"`);
+  });
+
   it("keeps findSecrets and redactSecrets consistent", () => {
     const samples = [
       "DB_PASSWORD=hunter2hunter2",

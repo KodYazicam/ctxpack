@@ -62,6 +62,17 @@ const CAMEL_KEY_BODY = `[A-Za-z0-9_.-]*?(?:${CAMEL_KEY_SUFFIX})(?![A-Za-z])`;
 const NON_SECRET_CAMEL_PREFIX =
   /(?:max|min|next|prev|previous|page|cursor|continuation|last|first|skip|offset|limit)$/i;
 
+/**
+ * The inside of a quoted value, ending at the matching quote (group 4 of the
+ * surrounding expression). Excluding both quote characters, as the first
+ * version did, missed a value that contains the other quote (`"it's…"`) and
+ * stopped at an escaped closing quote (`"abc\"def…"`), redacting only the head
+ * of the value while the tail stayed in the output. An escape is consumed as a
+ * pair, so the closing quote is the first unescaped one, and the match never
+ * crosses a line.
+ */
+const QUOTED_VALUE = String.raw`((?:[^\\\n]|\\.){8,}?)`;
+
 function isNonSecretCamelKey(key: string): boolean {
   const suffix = /(?:Password|Passwd|Secret|Token|ApiKey)$/.exec(key)?.[0];
   return suffix !== undefined && NON_SECRET_CAMEL_PREFIX.test(key.slice(0, -suffix.length));
@@ -152,7 +163,7 @@ const PATTERNS: SecretPattern[] = [
     // quadratic (a 200 KB minified line took minutes). A match can only start
     // at the beginning of a run, where it can still reach any key inside it.
     regex: new RegExp(
-      `(["']?)(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])([^"'\\n]{8,})\\4`,
+      `(["']?)(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])${QUOTED_VALUE}\\4`,
       "gi",
     ),
     replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
@@ -170,7 +181,7 @@ const PATTERNS: SecretPattern[] = [
     // redacted there too. A value followed by `(` is an expression
     // (`password=getPassword()`), so it is still left alone.
     regex: new RegExp(
-      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
+      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
       "gim",
     ),
     replace: (match, [key, separator, value]) =>
@@ -181,7 +192,7 @@ const PATTERNS: SecretPattern[] = [
     // Same shape as generic-secret, for camelCase keys. Case-sensitive on
     // purpose: the suffix is a capital letter inside the key.
     regex: new RegExp(
-      `(["']?)(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])([^"'\\n]{8,})\\4`,
+      `(["']?)(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])${QUOTED_VALUE}\\4`,
       "g",
     ),
     replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
@@ -193,7 +204,7 @@ const PATTERNS: SecretPattern[] = [
     kind: "env-secret",
     // The unquoted counterpart, for `dbPassword: value` in YAML or shell.
     regex: new RegExp(
-      `(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s"'\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
+      `(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
       "gm",
     ),
     replace: (match, [key, separator, value]) =>

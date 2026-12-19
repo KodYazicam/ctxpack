@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  statSync,
   symlinkSync,
 } from "node:fs";
 import { EventEmitter } from "node:events";
@@ -1770,5 +1771,66 @@ describe("split output CLI", () => {
     expect(readdirSync(root).filter((name) => /^ctx\.\d+\.md$/.test(name)).length).toBeGreaterThan(
       1,
     );
+  });
+});
+
+describe("output paths that are hard links", () => {
+  function quietly<T>(fn: () => T): { value: T; errors: string } {
+    const errors: string[] = [];
+    const origErr = console.error;
+    console.error = (msg?: unknown) => {
+      errors.push(String(msg ?? ""));
+    };
+    try {
+      return { value: fn(), errors: errors.join("\n") };
+    } finally {
+      console.error = origErr;
+    }
+  }
+
+  it("rejects an --out that is a hard link to a packed file", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-hard-out-"));
+    const source = join(root, "pkg", "keep.ts");
+    const out = join(dir, "out.md");
+    linkSync(source, out);
+    const { value: code, errors } = quietly(() => run([root, "-o", out]));
+    expect(code).toBe(1);
+    expect(errors).toContain("hard link");
+    // Neither name changed: the check runs before anything is written.
+    expect(readFileSync(source, "utf8")).toBe("export const keep = 1;\n");
+    expect(readFileSync(out, "utf8")).toBe("export const keep = 1;\n");
+    expect(statSync(out).nlink).toBe(2);
+  });
+
+  it("rejects a --summary that is a hard link", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-hard-summary-"));
+    const source = join(dir, "precious.txt");
+    writeFileSync(source, "precious notes\n");
+    const summary = join(dir, "summary.json");
+    linkSync(source, summary);
+    const out = join(dir, "ctx.md");
+    const { value: code, errors } = quietly(() => run([root, "-o", out, "--summary", summary]));
+    expect(code).toBe(1);
+    expect(errors).toContain("hard link");
+    expect(readFileSync(source, "utf8")).toBe("precious notes\n");
+    // The pack was not written either: every output is checked first.
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("rejects a split part that is a hard link", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-hard-part-"));
+    const source = join(dir, "notes.txt");
+    writeFileSync(source, "user notes\n");
+    linkSync(source, join(dir, "ctx.1.md"));
+    const { value: code, errors } = quietly(() =>
+      run([root, "-o", join(dir, "ctx.md"), "--split-tokens", "60"]),
+    );
+    expect(code).toBe(1);
+    expect(errors).toContain("hard link");
+    expect(readFileSync(source, "utf8")).toBe("user notes\n");
+    expect(readdirSync(dir).sort()).toEqual(["ctx.1.md", "notes.txt"]);
   });
 });

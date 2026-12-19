@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeFileSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { pack, splitPack, type OutputFormat, type PackPart } from "./pack.js";
 import { changedFiles } from "./git.js";
@@ -1229,6 +1229,13 @@ export function run(argv: string[]): number {
     }
   }
 
+  // Every path this run will write, checked together before the first write:
+  // a hard link shares its inode with another name, and the write would
+  // silently replace that name's content too.
+  if (!checkOutputLinks(split ? [...split.paths, summaryFile] : [out, summaryFile])) {
+    return 1;
+  }
+
   if (args.verbose || args.dryRun) {
     for (const file of result.files) {
       console.error(`keep    ${displayPath(file.path)}  tokens≈${file.tokens}`);
@@ -1336,6 +1343,36 @@ export function run(argv: string[]): number {
   }
 
   return reportSecrets() ? 1 : 0;
+}
+
+/**
+ * Reject an output path that is one of several hard links to the same file.
+ * `writeFileSync` truncates the inode, so writing one name replaces the
+ * content of every other name too - a source file in the packed tree, the
+ * config, or a copy the user meant to keep. A symlink is not rejected: its
+ * target is unambiguous and writing through it is the documented behaviour.
+ * `realpath` cannot unify hard links (there is no canonical name), which is
+ * why the path-based exclusion in the walker misses them. Nothing is written
+ * until every requested output passes this check.
+ */
+function checkOutputLinks(paths: Array<string | undefined>): boolean {
+  let ok = true;
+  for (const path of paths) {
+    if (path === undefined) continue;
+    const abs = resolve(path);
+    let stat;
+    try {
+      stat = statSync(abs);
+    } catch {
+      continue; // Nothing exists yet (or a dangling link): no shared inode.
+    }
+    if (!stat.isFile() || stat.nlink <= 1) continue;
+    errorLine(
+      `ctxpack: refusing to write ${displayPath(abs)}: it is a hard link (${stat.nlink} names for one file), so writing it would replace the other name's content too`,
+    );
+    ok = false;
+  }
+  return ok;
 }
 
 function writeOutput(path: string, text: string): boolean {

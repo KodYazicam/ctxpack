@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.3] - 2026-12-19
+
+An output-safety patch. A split part is written only over a file that is already a ctxpack part, so a numbered user file is no longer packed and then silently replaced.
+
+Related: [#231 - fix(cli): refuse to overwrite a non-ctxpack file as a split part](https://github.com/KodYazicam/ctxpack/pull/231).
+
+### Fixed
+
+- A `--split-tokens` part (`context.1.md`, …) is a derived name, but the write replaced whatever was there. A user file with that name was packed as source and then overwritten by the part while the run reported success. Every part target is now checked before the first write: it may be absent or a recognizable ctxpack part from a previous run (the same shape check the stale-part cleanup uses); a user file, a directory, a fifo, or a foreign or dangling symlink is refused with a message naming it. `--out` and `--summary` keep their explicit-path behavior, and hard links are still rejected first.
+  ([#231](https://github.com/KodYazicam/ctxpack/pull/231), closes
+  [#230](https://github.com/KodYazicam/ctxpack/issues/230))
+
 ## [1.11.2] - 2026-12-19
 
 An output-safety patch. An output file that is a hard link is rejected before anything is written, so a pack can no longer replace another name's content.

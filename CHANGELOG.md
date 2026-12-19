@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1] - 2026-12-19
+
+A path-list patch. `--files-from` now decodes git's whole-path quoting, so a file under a non-ASCII directory is packed.
+
+Related: [#227 - fix(pathlist): decode git's whole-path quoting before splitting on a separator](https://github.com/KodYazicam/ctxpack/pull/227).
+
+### Fixed
+
+- `--files-from` matches a file under a directory whose name git quotes. `git ls-files` quotes a whole path as one unit (`"d\303\266/file.txt"`), but the entry was split on `/` before unquoting, so a quoted directory followed by a separator was never decoded and the file was silently skipped. A fully quoted entry is now decoded as a whole; a per-component display form and a literal quoted name keep their meaning, and a NUL-separated (`-z`) entry is never unquoted because git does not quote it.
+  ([#227](https://github.com/KodYazicam/ctxpack/pull/227), closes
+  [#226](https://github.com/KodYazicam/ctxpack/issues/226))
+
 ## [1.11.0] - 2026-12-19
 
 A byte-preserving path release. A file whose name is not valid UTF-8 is packed instead of skipped, and every path surface can address it.

@@ -288,28 +288,24 @@ function normalizeBytes(path: Buffer): Buffer {
 
 /**
  * The real target of a symlink. `realpathSync` cannot resolve a link whose own
- * name is not valid UTF-8 (it decodes the path on the way), so as a fallback
- * the already-resolved directory plus the raw link target is normalized and,
- * when it is valid UTF-8, resolved the rest of the way.
+ * name, or whose target, is not valid UTF-8 (it decodes the path on the way),
+ * so the link target is read as raw bytes, joined with the already-resolved
+ * directory, and normalized. A normalized target that is valid UTF-8 is then
+ * resolved the rest of the way; one that is not stays a Buffer.
  */
 function linkTargetPath(link: string | Buffer, dirReal: string | Buffer): string | Buffer {
+  let target: Buffer;
   try {
-    return realpathSync(link);
-  } catch {
-    // Fall through to a byte-level resolution.
-  }
-  let target: string | Buffer;
-  try {
-    target = readlinkSync(link);
+    // Raw bytes, never a decoded string: `tgt\xff` decoded as UTF-8 is
+    // `tgt\uFFFD`, a different path. The `seen` set would then hold two keys
+    // for one directory and pack it twice, once directly and once through the
+    // link, which the walker contract forbids.
+    target = readlinkSync(link, { encoding: "buffer" });
   } catch {
     return asBuffer(link);
   }
-  const targetBytes = asBuffer(target);
-  const absolute =
-    targetBytes.length > 0 && targetBytes[0] === 0x2f;
-  const joined = absolute
-    ? targetBytes
-    : Buffer.concat([asBuffer(dirReal), SEP_BYTES, targetBytes]);
+  const absolute = target.length > 0 && target[0] === 0x2f;
+  const joined = absolute ? target : Buffer.concat([asBuffer(dirReal), SEP_BYTES, target]);
   const normalized = normalizeBytes(joined);
   if (isUtf8(normalized)) {
     const text = normalized.toString("utf8");

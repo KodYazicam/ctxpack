@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.5] - 2026-12-19
+
+An output-safety and xml-fidelity patch. The action hands its summary path to the CLI instead of copying over the pack, and an xml pack keeps a carriage return.
+
+Related: [#222 - fix(action): pass the summary path to the CLI instead of copying over it](https://github.com/KodYazicam/ctxpack/pull/222), [#224 - fix(pack): keep a carriage return in xml content as a character reference](https://github.com/KodYazicam/ctxpack/pull/224).
+
+### Fixed
+
+- The composite action passes an explicit `summary` path to the CLI as `--summary` instead of writing a temp file and copying it afterwards. A summary that named the pack through a different spelling, a symlink, or a hard link was copied over it after a successful run; the CLI already rejects that collision (and one with a split part) by comparing the real files, creates the parent directory, and skips the summary from the pack.
+  ([#222](https://github.com/KodYazicam/ctxpack/pull/222), closes
+  [#221](https://github.com/KodYazicam/ctxpack/issues/221))
+- An xml pack writes a carriage return as the character reference `&#13;`: a literal CR is normalized to LF by every XML parser, so a Windows source file lost its line endings while the json format kept them. Tab and newline stay literal in content and are still escaped in attributes.
+  ([#224](https://github.com/KodYazicam/ctxpack/pull/224), closes
+  [#223](https://github.com/KodYazicam/ctxpack/issues/223))
+
 ## [1.10.4] - 2026-12-19
 
 A file-name reporting patch. A directory entry that is not valid UTF-8 is reported honestly instead of being called unreadable.

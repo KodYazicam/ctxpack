@@ -224,8 +224,18 @@ runs:
         add_globs --ignore-file "$INPUT_IGNORE_FILE"
         add_globs --files-from "$INPUT_FILES_FROM"
 
-        tmp_summary="$(mktemp "${RUNNER_TEMP:-/tmp}/ctxpack-summary.XXXXXX")"
-        args+=(--summary "$tmp_summary")
+        # The summary goes to the CLI directly when a path was given: it
+        # rejects a collision with --out or a split part (through a link too,
+        # #206), creates the parent directory, and skips the file from the
+        # pack. A temp file is only needed to carry the step outputs when no
+        # summary path was requested.
+        summary_file="$INPUT_SUMMARY"
+        tmp_summary=""
+        if [[ -z "$summary_file" ]]; then
+          tmp_summary="$(mktemp "${RUNNER_TEMP:-/tmp}/ctxpack-summary.XXXXXX")"
+          summary_file="$tmp_summary"
+        fi
+        args+=(--summary "$summary_file")
 
         npx -y "@kodyazicam/ctxpack@${INPUT_VERSION:-latest}" "${args[@]}"
 
@@ -234,11 +244,7 @@ runs:
           const summary = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
           console.log(`tokens=${summary.tokens}`);
           console.log(`files=${summary.files}`);
-        ' "$tmp_summary" >> "$GITHUB_OUTPUT"
+        ' "$summary_file" >> "$GITHUB_OUTPUT"
 
-        if [[ -n "$INPUT_SUMMARY" ]]; then
-          mkdir -p "$(dirname "$INPUT_SUMMARY")"
-          cp "$tmp_summary" "$INPUT_SUMMARY"
-        fi
         echo "summary=${INPUT_SUMMARY}" >> "$GITHUB_OUTPUT"
-        rm -f "$tmp_summary"
+        if [[ -n "$tmp_summary" ]]; then rm -f "$tmp_summary"; fi

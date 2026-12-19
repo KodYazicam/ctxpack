@@ -465,13 +465,21 @@ function langFromPath(path: string): string {
 }
 
 function escapeXml(value: string): string {
-  return value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+  return (
+    value
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&apos;")
+      // A literal carriage return does not survive an XML parser: CRLF and a
+      // lone CR are both normalized to LF before the document is read. A
+      // character reference is exempt from that step, so it is the only way
+      // to keep a Windows file or a lone CR byte-exact. Inserted after the
+      // ampersand escape so the reference itself is not escaped.
+      .replaceAll("\r", "&#13;")
+  );
 }
 
 /**
@@ -480,8 +488,5 @@ function escapeXml(value: string): string {
  * Character references survive that step, so a path is kept byte-exact.
  */
 function escapeXmlAttribute(value: string): string {
-  return escapeXml(value)
-    .replaceAll("\t", "&#9;")
-    .replaceAll("\n", "&#10;")
-    .replaceAll("\r", "&#13;");
+  return escapeXml(value).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;");
 }

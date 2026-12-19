@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-19
+
+A byte-preserving path release. A file whose name is not valid UTF-8 is packed instead of skipped, and every path surface can address it.
+
+Related: [#225 - fix(walk): pack names that are not valid UTF-8 in a byte-preserving display form](https://github.com/KodYazicam/ctxpack/pull/225).
+
+### Fixed
+
+- A file name that is not valid UTF-8 no longer loses its content. On POSIX a name is an arbitrary byte string and git tracks it normally, but the UTF-8-decoded spelling could not open it, so the walker dropped it. The raw bytes are now kept for every filesystem call and the display form (git's C-style quoting, `"bad\377name.txt"`) is carried through the pack tree, markdown headings, XML attributes, JSON paths, the summary, stats, and SARIF. A directory with such a name is traversed too, and a symlink with one resolves through its already-resolved parent.
+  ([#225](https://github.com/KodYazicam/ctxpack/pull/225), closes
+  [#219](https://github.com/KodYazicam/ctxpack/issues/219))
+- Ignore rules are matched against the raw bytes of such a name, exactly like git; the secret-file denylist, the stats extension, and a truncated file's diff digest judge the real bytes instead of the quoted spelling.
+- `--files-from` reads the list as bytes: a raw NUL-separated list (`git ls-files -z`) and git's quoted lines address the same files. `--since` and `--changed` read git's raw path output too.
+
+### Changed
+
+- `FileEntry.absPath` and `PackedFile.sourcePath` are `string | Buffer`: a string cannot address a name that is not valid UTF-8. The `invalid-name` skip reason is removed because nothing is skipped for that reason anymore.
+
 ## [1.10.5] - 2026-12-19
 
 An output-safety and xml-fidelity patch. The action hands its summary path to the CLI instead of copying over the pack, and an xml pack keeps a carriage return.

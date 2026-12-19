@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.9] - 2026-12-19
+
+An ignore-file byte patch. An ignore line that is not valid UTF-8 is matched as raw bytes, so it hides the file it names exactly like git.
+
+Related: [#243 - fix(gitignore): match ignore lines as raw bytes](https://github.com/KodYazicam/ctxpack/pull/243).
+
+### Fixed
+
+- Every ignore file was decoded as UTF-8 text, so a line holding a byte that is not valid UTF-8 (a Latin-1 encoded name, say) became U+FFFD and could never match the same raw bytes in a file name. Git matches byte for byte and ignored the file; ctxpack packed it. Lines are kept as raw bytes and compiled from them, and a diagnostic shows such a pattern in the path display form. This affected `.gitignore`, nested `.gitignore`, `.git/info/exclude`, and `--ignore-file` / config `ignoreFiles`.
+  ([#243](https://github.com/KodYazicam/ctxpack/pull/243), closes
+  [#242](https://github.com/KodYazicam/ctxpack/issues/242))
+
 ## [1.11.8] - 2026-12-19
 
 A secret-redaction patch. A quoted value is followed to its matching quote, so a secret that contains the other quote or an escaped quote is redacted as a whole instead of being missed or cut short.

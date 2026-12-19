@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.2] - 2026-12-19
+
+An output-safety patch. An output file that is a hard link is rejected before anything is written, so a pack can no longer replace another name's content.
+
+Related: [#229 - fix(cli): refuse an output that is a hard link to another file](https://github.com/KodYazicam/ctxpack/pull/229).
+
+### Fixed
+
+- `--out`, `--summary`, and split part paths are checked for extra hard links before the first write. `writeFileSync` truncates the shared inode, so writing one name silently replaced the content of every other name - a source file in the packed tree, the config, or a copy the user kept - while the run reported success. `realpath` cannot unify hard links (there is no canonical name), so the walker's path-based output exclusion never saw them. A regular file with more than one link is now rejected with a clear message; a symlinked output is still written through to its target, which is unambiguous.
+  ([#229](https://github.com/KodYazicam/ctxpack/pull/229), closes
+  [#228](https://github.com/KodYazicam/ctxpack/issues/228))
+
 ## [1.11.1] - 2026-12-19
 
 A path-list patch. `--files-from` now decodes git's whole-path quoting, so a file under a non-ASCII directory is packed.

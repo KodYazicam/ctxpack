@@ -14,6 +14,16 @@ import { sameFile } from "./samefile.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 import { displayPath, type SkippedPath } from "./walk.js";
+import { escapeControlChars } from "./escape.js";
+
+/**
+ * An error message can quote a path, a config key, or a git stderr line from
+ * the tree being packed. Escape control characters so it stays one line and
+ * cannot drive the terminal.
+ */
+function errorLine(message: string): void {
+  console.error(escapeControlChars(message));
+}
 
 function help(): string {
   return `
@@ -558,7 +568,7 @@ function runDiff(argv: string[]): number {
     process.stdout.write(json ? `${JSON.stringify(diff, null, 2)}\n` : formatDiff(diff));
     return 0;
   } catch (error) {
-    console.error(`ctxpack diff: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack diff: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
@@ -683,7 +693,7 @@ function runStats(argv: string[]): number {
       }
     }
   } catch (error) {
-    console.error((error as Error).message);
+    errorLine((error as Error).message);
     return 1;
   }
 
@@ -695,7 +705,7 @@ function runStats(argv: string[]): number {
       resolvedConfig = resolveConfigPath(resolved, configPath);
       if (resolvedConfig) config = loadConfig(resolvedConfig);
     } catch (error) {
-      console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+      errorLine(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
   }
@@ -707,14 +717,14 @@ function runStats(argv: string[]): number {
       ...ignoreFiles,
     ]);
   } catch (error) {
-    console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
   let listedPaths: string[] | undefined;
   try {
     listedPaths = readFilesFrom(config, resolvedConfig, resolved, filesFrom);
   } catch (error) {
-    console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 
@@ -732,7 +742,7 @@ function runStats(argv: string[]): number {
     try {
       onlyPaths = changedFiles({ root: resolved, ref, staged });
     } catch (error) {
-      console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+      errorLine(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
   }
@@ -755,7 +765,7 @@ function runStats(argv: string[]): number {
     process.stdout.write(json ? `${JSON.stringify(stats, null, 2)}\n` : formatStats(stats));
     return 0;
   } catch (error) {
-    console.error(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack stats: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
@@ -908,7 +918,7 @@ function runSecrets(argv: string[]): number {
       }
     }
   } catch (error) {
-    console.error((error as Error).message);
+    errorLine((error as Error).message);
     return 1;
   }
 
@@ -938,7 +948,7 @@ function runSecrets(argv: string[]): number {
       resolvedConfig = resolveConfigPath(resolved, configPath);
       if (resolvedConfig) config = loadConfig(resolvedConfig);
     } catch (error) {
-      console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+      errorLine(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
   }
@@ -950,14 +960,14 @@ function runSecrets(argv: string[]): number {
       ...ignoreFiles,
     ]);
   } catch (error) {
-    console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
   let listedPaths: string[] | undefined;
   try {
     listedPaths = readFilesFrom(config, resolvedConfig, resolved, filesFrom);
   } catch (error) {
-    console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 
@@ -984,7 +994,7 @@ function runSecrets(argv: string[]): number {
     process.stdout.write(text);
     return failOnSecrets && result.count > 0 ? 1 : 0;
   } catch (error) {
-    console.error(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack secrets: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
@@ -1050,7 +1060,7 @@ export function run(argv: string[]): number {
   try {
     args = parseArgs(argv);
   } catch (error) {
-    console.error((error as Error).message);
+    errorLine((error as Error).message);
     return 1;
   }
   if (args.help) {
@@ -1070,7 +1080,7 @@ export function run(argv: string[]): number {
       configPath = resolveConfigPath(root, args.config);
       if (configPath) config = loadConfig(configPath);
     } catch (error) {
-      console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+      errorLine(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
   }
@@ -1097,14 +1107,14 @@ export function run(argv: string[]): number {
       ...args.ignoreFiles,
     ]);
   } catch (error) {
-    console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
   let listedPaths: string[] | undefined;
   try {
     listedPaths = readFilesFrom(config, configPath, root, args.filesFrom);
   } catch (error) {
-    console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
   const include = [...(config?.include ?? []), ...args.include].filter(Boolean);
@@ -1152,12 +1162,12 @@ export function run(argv: string[]): number {
     try {
       onlyPaths = changedFiles({ root, ref, staged: args.staged });
     } catch (error) {
-      console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+      errorLine(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
     if (args.verbose) {
       const scope = ref ? ` vs ${ref}` : "";
-      console.error(`changed ${onlyPaths.length} file(s)${scope}${args.staged ? " (staged)" : ""}`);
+      errorLine(`changed ${onlyPaths.length} file(s)${scope}${args.staged ? " (staged)" : ""}`);
     }
   }
   // Both sources narrow each other: --since main --files-from list.txt packs
@@ -1198,7 +1208,7 @@ export function run(argv: string[]): number {
         .map((path) => resolve(path)),
     });
   } catch (error) {
-    console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+    errorLine(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 
@@ -1210,7 +1220,7 @@ export function run(argv: string[]): number {
       const parts = splitPack(result.files, { root, maxTokens: splitTokens, format, tree, header, redact });
       split = { parts, paths: parts.map((part) => resolve(partPath(out, part.index))) };
     } catch (error) {
-      console.error(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
+      errorLine(`ctxpack: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
     if (summaryFile !== undefined && split.paths.some((path) => sameFile(path, summaryFile))) {
@@ -1279,7 +1289,7 @@ export function run(argv: string[]): number {
         console.error(`removed ${displayPath(stale)}`);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.error(`ctxpack: cannot remove stale part ${stale}: ${message}`);
+        errorLine(`ctxpack: cannot remove stale part ${stale}: ${message}`);
       }
     }
     console.error(`split  parts=${split.parts.length}  ${summary}`);
@@ -1335,7 +1345,7 @@ function writeOutput(path: string, text: string): boolean {
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`ctxpack: cannot write ${path}: ${message}`);
+    errorLine(`ctxpack: cannot write ${path}: ${message}`);
     return false;
   }
 }
@@ -1465,7 +1475,7 @@ function startMcp(): void {
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`ctxpack mcp: ${message}`);
+      errorLine(`ctxpack mcp: ${message}`);
       console.error(
         "Install the optional MCP dependencies with: npm install @modelcontextprotocol/server zod",
       );
@@ -1498,7 +1508,7 @@ if (invokedDirectly(import.meta.url)) {
   if (argv[0] === "mcp" && !argv.includes("-h") && !argv.includes("--help")) {
     const rest = argv.slice(1);
     if (rest.length > 0) {
-      console.error(`ctxpack mcp: unexpected argument(s): ${rest.join(" ")}`);
+      errorLine(`ctxpack mcp: unexpected argument(s): ${rest.join(" ")}`);
       process.exitCode = 1;
     } else {
       startMcp();

@@ -9,11 +9,13 @@
  * the rest of the Unicode Bidi_Control set) are escaped as well: they reorder
  * the text around them, so a crafted file name can display as a different
  * name in a terminal, an editor, or the chat window the pack is pasted into
- * (the Trojan Source class, CVE-2021-42574).
+ * (the Trojan Source class, CVE-2021-42574). The Unicode line and paragraph
+ * separators (U+2028, U+2029) are escaped like a newline: some terminals,
+ * editors, and markdown renderers break the line on them.
  */
 export function escapeControlChars(text: string): string {
   return text.replace(
-    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069]/g,
     (ch) => {
     switch (ch) {
       case "\n":

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quotePathBytes } from "../src/escape.js";
+import { quotePathBytes, unquotePathBytes } from "../src/escape.js";
 
 describe("quotePathBytes", () => {
   it("keeps printable ASCII and wraps the name in quotes", () => {
@@ -26,5 +26,25 @@ describe("quotePathBytes", () => {
       '"',
     ].join("");
     expect(quotePathBytes(bytes)).toBe(expected);
+  });
+});
+
+describe("unquotePathBytes", () => {
+  it("round-trips every byte through the quoted form", () => {
+    const bytes = Buffer.from([...Array(256).keys()]);
+    const parsed = unquotePathBytes(quotePathBytes(bytes));
+    expect(parsed?.equals(bytes)).toBe(true);
+  });
+
+  it("handles short escapes, octal escapes, and literal UTF-8", () => {
+    expect(unquotePathBytes('"a\\tb\\n"')?.toString("latin1")).toBe("a\tb\n");
+    expect(unquotePathBytes('"\\377\\0"')?.toString("latin1")).toBe("\xff\0");
+    expect(unquotePathBytes('"café.txt"')?.toString("utf8")).toBe("café.txt");
+  });
+
+  it("rejects text that is not a complete quoted string", () => {
+    expect(unquotePathBytes("plain")).toBeNull();
+    expect(unquotePathBytes('"open')).toBeNull();
+    expect(unquotePathBytes('"trailing\\"')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { sep } from "node:path";
+import { listedPathEntry } from "./rawpath.js";
 
 /**
  * Normalize a path from a file list exactly like the walker normalizes its
@@ -27,9 +28,43 @@ export function parsePathList(text: string): string[] {
   return entries.filter((entry) => entry !== "");
 }
 
+/**
+ * Byte form of [parsePathList]. A list produced by git may contain a path
+ * that is not valid UTF-8 (`-z` output, or any name git quotes); each entry is
+ * kept in the display form the walker reports, so a raw and a quoted list
+ * address the same files.
+ */
+function parsePathListBytes(data: Buffer): string[] {
+  const text =
+    data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf
+      ? data.subarray(3)
+      : data;
+  const entries: Buffer[] = [];
+  if (text.includes(0)) {
+    let start = 0;
+    for (let i = 0; i <= text.length; i += 1) {
+      if (i === text.length || text[i] === 0) {
+        entries.push(text.subarray(start, i));
+        start = i + 1;
+      }
+    }
+  } else {
+    let start = 0;
+    for (let i = 0; i <= text.length; i += 1) {
+      if (i === text.length || text[i] === 0x0a) {
+        let end = i;
+        if (end > start && text[end - 1] === 0x0d) end -= 1;
+        entries.push(text.subarray(start, end));
+        start = i + 1;
+      }
+    }
+  }
+  return entries.filter((entry) => entry.length > 0).map(listedPathEntry);
+}
+
 export interface ReadPathListsOptions {
   /** Reads standard input for a `-` entry. Injectable for tests. */
-  readStdin?: () => string;
+  readStdin?: () => string | Buffer;
 }
 
 /**
@@ -39,29 +74,33 @@ export interface ReadPathListsOptions {
  * would quietly pack the wrong set of files.
  */
 export function readPathLists(paths: string[], options: ReadPathListsOptions = {}): string[] {
-  const readStdin = options.readStdin ?? (() => readFileSync(0, "utf8"));
+  const readStdin = options.readStdin ?? (() => readFileSync(0));
   const merged = new Set<string>();
   let stdinRead = false;
   for (const path of paths) {
-    let text: string;
+    let data: string | Buffer;
     if (path === "-") {
       if (stdinRead) throw new Error('files-from: "-" can be read only once');
       stdinRead = true;
       try {
-        text = readStdin();
+        data = readStdin();
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`cannot read files-from -: ${message}`);
       }
     } else {
       try {
-        text = readFileSync(path, "utf8");
+        data = readFileSync(path);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`cannot read files-from ${path}: ${message}`);
       }
     }
-    for (const entry of parsePathList(text)) merged.add(entry);
+    for (const entry of parsePathListBytes(
+      typeof data === "string" ? Buffer.from(data, "utf8") : data,
+    )) {
+      merged.add(entry);
+    }
   }
   return [...merged];
 }

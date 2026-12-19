@@ -43,6 +43,13 @@ export interface PackedFile {
   truncated: boolean;
   content: string;
   kept: boolean;
+  /**
+   * Absolute path of the source file on disk, for a caller that needs to read
+   * it again (a truncated file's digest in `diff`). It is not part of the
+   * rendered pack. A file name that is not valid UTF-8 is carried as a Buffer,
+   * because a string cannot address those bytes.
+   */
+  sourcePath?: string | Buffer;
 }
 
 export interface PackResult {
@@ -159,6 +166,7 @@ export function pack(options: PackOptions): PackResult {
         content,
         tokens: estimateTokens(content),
         kept: false,
+        sourcePath: entry.absPath,
         _score: score(entry),
       };
     })

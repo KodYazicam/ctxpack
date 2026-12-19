@@ -333,7 +333,7 @@ Git also applies ignores from outside the packed directory, and ctxpack works th
 
 Symlinks are followed only when their real path stays inside the requested root; loops, dangling links, and links that escape the root are skipped, so a malicious or accidental link farm cannot hang or widen the walker. A directory reachable both directly and through a link is packed once, under its real path.
 
-File names must be valid UTF-8. On POSIX a name is an arbitrary byte string, but every path surface (the pack tree, `--files-from`, the JSON output) is a UTF-8 string, so a name that is not valid UTF-8 is skipped and reported as `invalid-name` with git's C-style quoting (`"bad\377name.txt"`) instead of being silently dropped as unreadable. Names that are valid UTF-8 but not ASCII are packed normally.
+On POSIX a file name is an arbitrary byte string, but a JS string cannot carry bytes that are not valid UTF-8. Such a name is shown and addressed in git's C-style quoted form (`"bad\377name.txt"`) on every path surface (the pack tree, the reports, the JSON output, `--files-from`), and its content is packed normally: the walker keeps the raw bytes for the filesystem calls and quotes only the display form. `--files-from` accepts a raw NUL-separated list (`git ls-files -z`) and git's quoted lines alike, and `--since` reads git's raw path output, so such a file can be packed, filtered, and diffed like any other. Names that are valid UTF-8 but not ASCII are shown unchanged.
 
 ## Packing only what changed
 

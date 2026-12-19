@@ -1020,8 +1020,6 @@ function describeSkip(skip: SkippedPath): string {
       return "not in --files-from / --since";
     case "skip-path":
       return "output path";
-    case "invalid-name":
-      return "file name is not valid UTF-8";
     case "unreadable":
       return "unreadable";
     case "outside-root":

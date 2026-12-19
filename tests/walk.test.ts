@@ -154,7 +154,7 @@ describe("walkFiles odd names", () => {
     expect(walkFiles({ root }).map((file) => file.path)).toEqual(["é.txt", "日本.txt"]);
   });
 
-  it.skipIf(noRawBytes)("reports a name that is not valid UTF-8 instead of unreadable", () => {
+  it.skipIf(noRawBytes)("packs a name that is not valid UTF-8 under git's quoted form", () => {
     const root = temp("ctxpack-raw-name-");
     writeFileSync(join(root, "ok.txt"), "ok\n");
     const name = Buffer.from("bad\xffname.txt", "latin1");
@@ -162,11 +162,14 @@ describe("walkFiles odd names", () => {
 
     const skips: SkippedPath[] = [];
     const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
-    expect(files.map((file) => file.path)).toEqual(["ok.txt"]);
-    expect(skips).toEqual([{ path: '"bad\\377name.txt"', reason: "invalid-name" }]);
+    expect(files.map((file) => file.path)).toEqual(['"bad\\377name.txt"', "ok.txt"]);
+    expect(skips).toEqual([]);
+    // The fs path stays raw bytes so the file is actually readable.
+    expect(Buffer.isBuffer(files[0].absPath)).toBe(true);
+    expect(files[0].content).toBe("hello\n");
   });
 
-  it.skipIf(noRawBytes)("prunes an invalid directory name once, with its parent", () => {
+  it.skipIf(noRawBytes)("walks into a directory whose name is not valid UTF-8", () => {
     const root = temp("ctxpack-raw-dir-");
     mkdirSync(join(root, "sub"));
     const dir = Buffer.concat([Buffer.from(`${join(root, "sub")}/`), Buffer.from("d\xff", "latin1")]);
@@ -175,8 +178,32 @@ describe("walkFiles odd names", () => {
 
     const skips: SkippedPath[] = [];
     const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
-    expect(files).toEqual([]);
-    expect(skips).toEqual([{ path: 'sub/"d\\377"', reason: "invalid-name" }]);
+    expect(files.map((file) => file.path)).toEqual(['sub/"d\\377"/inside.txt']);
+    expect(files[0].content).toBe("x\n");
+    expect(skips).toEqual([]);
+  });
+
+  it.skipIf(noRawBytes)("follows a symlink whose name is not valid UTF-8", () => {
+    const root = temp("ctxpack-raw-link-");
+    writeFileSync(join(root, "target.txt"), "t\n");
+    symlinkSync(
+      "target.txt",
+      Buffer.concat([Buffer.from(`${root}/`), Buffer.from("l"), Buffer.from([0xfe])]),
+    );
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(['"l\\376"', "target.txt"]);
+  });
+
+  it.skipIf(noRawBytes)("applies ignore rules to the raw bytes of an invalid name", () => {
+    const root = temp("ctxpack-raw-ignore-");
+    writeFileSync(join(root, ".gitignore"), "*.log\n");
+    const name = Buffer.from("bad\xffname.log", "latin1");
+    writeFileSync(Buffer.concat([Buffer.from(`${root}/`), name]), "ignored\n");
+    writeFileSync(join(root, "keep.log.txt"), "kept\n");
+
+    const skips: SkippedPath[] = [];
+    const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+    expect(files.map((file) => file.path)).toEqual([".gitignore", "keep.log.txt"]);
+    expect(skips).toEqual([{ path: '"bad\\377name.log"', reason: "ignored", pattern: "*.log" }]);
   });
 });
 

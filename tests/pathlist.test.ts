@@ -73,6 +73,26 @@ describe("readPathLists", () => {
     expect(() => readPathLists(["-", "-"], { readStdin })).toThrow(/"-" can be read only once/);
   });
 
+  it("addresses raw and quoted names that are not valid UTF-8", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
+    const raw = join(dir, "raw.bin");
+    writeFileSync(
+      raw,
+      Buffer.concat([
+        Buffer.from("ok.txt\0bad"),
+        Buffer.from([0xff]),
+        Buffer.from("name.txt\0"),
+      ]),
+    );
+    expect(readPathLists([raw])).toEqual(["ok.txt", '"bad\\377name.txt"']);
+
+    // A quoted list (git ls-files without -z) decodes to the same display form,
+    // and a quoted valid non-ASCII name comes back as the name itself.
+    const quoted = join(dir, "quoted.txt");
+    writeFileSync(quoted, '"bad\\377name.txt"\n"caf\\303\\251.txt"\n');
+    expect(readPathLists([quoted])).toEqual(['"bad\\377name.txt"', "café.txt"]);
+  });
+
   it("reports an unreadable list instead of silently contributing nothing", () => {
     const missing = join(mkdtempSync(join(tmpdir(), "ctxpack-pathlist-")), "missing.txt");
     expect(() => readPathLists([missing])).toThrow(/cannot read files-from/);

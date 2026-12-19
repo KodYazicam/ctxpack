@@ -4,13 +4,15 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  readlinkSync,
   realpathSync,
   statSync,
 } from "node:fs";
 import { isUtf8 } from "node:buffer";
 import { join, extname, resolve, sep, basename, dirname } from "node:path";
 import { compareCodeUnits } from "./order.js";
-import { escapeControlChars, quotePathBytes } from "./escape.js";
+import { escapeControlChars } from "./escape.js";
+import { displayComponent, displayPathBytes, splitPathBytes } from "./rawpath.js";
 import { normalizeListedPath } from "./pathlist.js";
 import {
   compileIgnorePatterns,
@@ -97,7 +99,6 @@ export type SkipReason =
   | "include"
   | "only-paths"
   | "skip-path"
-  | "invalid-name"
   | "unreadable"
   | "outside-root"
   | "dangling"
@@ -106,9 +107,9 @@ export type SkipReason =
 
 export interface SkippedPath {
   /**
-   * Path relative to the walk root, `/`-separated. A name that is not valid
-   * UTF-8 cannot be carried as a path string, so for "invalid-name" this is
-   * git's C-style quoted form of the raw bytes (e.g. `"bad\377name.txt"`).
+   * Path relative to the walk root, `/`-separated. A component that is not
+   * valid UTF-8 is carried in git's C-style quoted form of the raw bytes
+   * (e.g. `"bad\377name.txt"`), the same form the pack uses.
    */
   path: string;
   reason: SkipReason;
@@ -118,7 +119,11 @@ export interface SkippedPath {
 
 export interface FileEntry {
   path: string;
-  absPath: string;
+  /**
+   * Absolute filesystem path. A path whose name is not valid UTF-8 cannot be
+   * carried as a string, so it stays a Buffer (which Node's fs accepts).
+   */
+  absPath: string | Buffer;
   /**
    * Resolved target when this entry came through a file symlink. The path is
    * the link's name, so name-based filters must look at both.
@@ -147,7 +152,12 @@ interface WalkContext {
    * is reachable both directly and through a link is packed under its real
    * path no matter which one the depth-first walk meets first.
    */
-  pendingLinks: Array<{ dir: string; rules: IgnoreRule[]; target: string }>;
+  pendingLinks: Array<{
+    dir: string | Buffer;
+    rules: IgnoreRule[];
+    target: string | Buffer;
+    relParts: string[];
+  }>;
 }
 
 export function walkFiles(options: WalkOptions): FileEntry[] {
@@ -157,7 +167,9 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
   ) {
     throw new Error("maxFileBytes must be a positive integer");
   }
-  const root = options.root;
+  // An absolute root keeps every fs path absolute, so the CLI's resolved
+  // --out / --summary skip paths compare byte-for-byte with what the walk sees.
+  const root = resolve(options.root);
   let rootReal: string;
   try {
     rootReal = realpathSync(root);
@@ -200,22 +212,120 @@ export function walkFiles(options: WalkOptions): FileEntry[] {
     pendingLinks: [],
     onSkip: options.onSkip,
   };
-  visit(root, rules, context, rootReal, true);
+  visit(root, rules, context, rootReal, [], true);
   // Only now is every real directory marked as seen. Walking the queued links
   // afterwards means a link can never claim a path that exists directly.
   // Visiting a queued link may queue more links, so the loop grows with it.
   for (let index = 0; index < context.pendingLinks.length; index += 1) {
     const link = context.pendingLinks[index];
-    visit(link.dir, link.rules, context, link.target);
+    visit(link.dir, link.rules, context, link.target, link.relParts);
   }
   context.files.sort((a, b) => compareCodeUnits(a.path, b.path));
   return context.files;
 }
 
-function isWithin(root: string, target: string): boolean {
-  if (target === root) return true;
-  const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
-  return target.startsWith(prefix);
+const SEP_BYTES = Buffer.from(sep);
+
+function isWithin(root: string, target: string | Buffer): boolean {
+  if (typeof target === "string") {
+    if (target === root) return true;
+    const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
+    return target.startsWith(prefix);
+  }
+  // Byte paths only appear below the root, so the root itself is valid UTF-8
+  // and can be compared as its exact bytes.
+  const rootBytes = Buffer.from(root, "utf8");
+  if (root.endsWith(sep)) {
+    return (
+      target.length >= rootBytes.length && target.subarray(0, rootBytes.length).equals(rootBytes)
+    );
+  }
+  if (target.equals(rootBytes)) return true;
+  const prefix = Buffer.concat([rootBytes, SEP_BYTES]);
+  return target.length >= prefix.length && target.subarray(0, prefix.length).equals(prefix);
+}
+
+/** The raw bytes of a path that may already be a Buffer. */
+function asBuffer(path: string | Buffer): Buffer {
+  return typeof path === "string" ? Buffer.from(path, "utf8") : path;
+}
+
+/**
+ * Join a directory and a directory-entry name. A valid name keeps the plain
+ * string path (the common case); an invalid one stays a Buffer so the fs call
+ * addresses the exact bytes Node received from the kernel.
+ */
+function joinRaw(dir: string | Buffer, name: Buffer): string | Buffer {
+  if (typeof dir === "string" && isUtf8(name)) return join(dir, name.toString("utf8"));
+  return Buffer.concat([asBuffer(dir), SEP_BYTES, name]);
+}
+
+/** A Set key for a path that may carry arbitrary bytes. */
+function pathKey(path: string | Buffer): string {
+  return typeof path === "string" ? path : `\0${path.toString("latin1")}`;
+}
+
+const DOT = Buffer.from(".");
+const DOTDOT = Buffer.from("..");
+const SLASH = Buffer.from("/");
+
+/** Lexically resolve `.` and `..` in a raw `/`-separated path. */
+function normalizeBytes(path: Buffer): Buffer {
+  const absolute = path[0] === 0x2f;
+  const parts: Buffer[] = [];
+  for (const part of splitPathBytes(path)) {
+    if (part.length === 0 || part.equals(DOT)) continue;
+    if (part.equals(DOTDOT)) {
+      if (parts.length > 0 && !parts[parts.length - 1].equals(DOTDOT)) parts.pop();
+      else if (!absolute) parts.push(part);
+      continue;
+    }
+    parts.push(part);
+  }
+  const body = Buffer.concat(parts.flatMap((part, index) => (index === 0 ? [part] : [SLASH, part])));
+  return absolute ? Buffer.concat([SLASH, body]) : body;
+}
+
+/**
+ * The real target of a symlink. `realpathSync` cannot resolve a link whose own
+ * name is not valid UTF-8 (it decodes the path on the way), so as a fallback
+ * the already-resolved directory plus the raw link target is normalized and,
+ * when it is valid UTF-8, resolved the rest of the way.
+ */
+function linkTargetPath(link: string | Buffer, dirReal: string | Buffer): string | Buffer {
+  try {
+    return realpathSync(link);
+  } catch {
+    // Fall through to a byte-level resolution.
+  }
+  let target: string | Buffer;
+  try {
+    target = readlinkSync(link);
+  } catch {
+    return asBuffer(link);
+  }
+  const targetBytes = asBuffer(target);
+  const absolute =
+    targetBytes.length > 0 && targetBytes[0] === 0x2f;
+  const joined = absolute
+    ? targetBytes
+    : Buffer.concat([asBuffer(dirReal), SEP_BYTES, targetBytes]);
+  const normalized = normalizeBytes(joined);
+  if (isUtf8(normalized)) {
+    const text = normalized.toString("utf8");
+    try {
+      return realpathSync(text);
+    } catch {
+      return text;
+    }
+  }
+  return normalized;
+}
+
+/** Does the resolved string path name the same file as `path`? */
+function sameResolvedPath(resolved: string, path: string | Buffer): boolean {
+  if (typeof path === "string") return resolved === path;
+  return Buffer.from(resolved, "utf8").equals(path);
 }
 
 /**
@@ -240,10 +350,11 @@ function canonicalPath(path: string): string {
 }
 
 function visit(
-  dir: string,
+  dir: string | Buffer,
   rules: IgnoreRule[],
   context: WalkContext,
-  dirReal: string,
+  dirReal: string | Buffer,
+  relParts: string[],
   isRoot = false,
 ): void {
   // `dirReal` is resolved incrementally by the caller: a real directory can
@@ -251,16 +362,20 @@ function visit(
   // calls realpathSync (O(depth) syscalls) for every directory. Only symlinks
   // are resolved, and they are rare. A symlink may still point outside the
   // requested root or back into a directory we already walked; skip both.
-  const relDir = toRelative(context.root, dir);
+  // `relParts` carries one display component per level (a raw name that is not
+  // valid UTF-8 is in git's quoted form), so a path below an invalid-named
+  // directory is still described exactly.
+  const relDir = relParts.length === 0 ? "." : relParts.join("/");
   if (!isWithin(context.rootReal, dirReal)) {
     reportSkip(context, relDir, "outside-root");
     return;
   }
-  if (context.seen.has(dirReal)) {
+  const realKey = pathKey(dirReal);
+  if (context.seen.has(realKey)) {
     reportSkip(context, relDir, "seen");
     return;
   }
-  context.seen.add(dirReal);
+  context.seen.add(realKey);
 
   let entries;
   try {
@@ -281,17 +396,19 @@ function visit(
     return;
   }
 
-  // A valid name decodes and re-encodes to the same bytes; everything else is
-  // kept only to be reported, never opened under its lossy spelling.
-  const named = entries.map((entry) => ({
-    entry,
-    name: entry.name.toString("utf8"),
-    valid: isUtf8(entry.name),
-  }));
+  // A name is a byte string: keep the exact bytes for the fs calls and a
+  // display form (git's C-style quoting when the bytes are not valid UTF-8)
+  // for every path surface.
+  const named = entries.map((entry) => {
+    const name = entry.name;
+    const valid = isUtf8(name);
+    const decoded = name.toString("utf8");
+    return { entry, name, valid, decoded, display: displayComponent(name) };
+  });
   // The root .gitignore is already part of `rules`; do not load it twice.
   // Checking the already-read directory listing avoids an existsSync (a full
   // path resolution) for every directory.
-  const hasNestedIgnore = named.some((item) => item.name === ".gitignore");
+  const hasNestedIgnore = named.some((item) => item.valid && item.decoded === ".gitignore");
   const nested = relDir === "." || !hasNestedIgnore ? [] : loadNestedIgnore(dir, relDir);
   // `--ignore` comes after nested rules so it keeps the documented last word.
   const localRules = [...rules, ...nested, ...context.extraRules];
@@ -302,30 +419,23 @@ function visit(
   const ordered = named.sort(
     (a, b) =>
       Number(a.entry.isSymbolicLink()) - Number(b.entry.isSymbolicLink()) ||
-      compareCodeUnits(a.name, b.name),
+      compareCodeUnits(a.display, b.display),
   );
 
-  for (const { entry, name, valid } of ordered) {
-    if (!valid) {
-      // The name cannot be addressed by any path surface (a pack path,
-      // --files-from, the JSON output), so packing it under a lossy spelling
-      // would misname it. Report the exact bytes instead of "unreadable".
-      const quoted = quotePathBytes(entry.name);
-      reportSkip(context, relDir === "." ? quoted : `${relDir}/${quoted}`, "invalid-name");
-      continue;
-    }
+  for (const { entry, name, decoded, valid, display } of ordered) {
     // `.git` is never user content: git refuses to track anything inside it,
     // so a `.gitignore` negation (`!**`) must not pack it either.
-    if (name === ".git") continue;
-    const abs = join(dir, name);
-    const absReal = join(dirReal, name);
-    const rel = toRelative(context.root, abs);
+    if (valid && decoded === ".git") continue;
+    const abs = joinRaw(dir, name);
+    const absReal = joinRaw(dirReal, name);
+    const rel = [...relParts, display].join("/");
     // The CLI points this at its own --out / --summary file: a previous run's
     // output must not become part of the next pack. Compare both the literal
     // path and the real one the walker reports (see canonicalPath).
     if (
       context.skipPaths.size > 0 &&
-      (context.skipPaths.has(resolve(abs)) || context.skipRealPaths.has(absReal))
+      ([...context.skipPaths].some((path) => sameResolvedPath(path, abs)) ||
+        [...context.skipRealPaths].some((path) => sameResolvedPath(path, absReal)))
     ) {
       reportSkip(context, rel, "skip-path");
       continue;
@@ -347,25 +457,30 @@ function visit(
     }
     if (isDir) {
       if (symlink) {
-        let target: string;
+        let target: string | Buffer;
         try {
-          target = realpathSync(abs);
+          target = linkTargetPath(abs, dirReal);
         } catch {
           reportSkip(context, rel, "dangling");
           continue; // dangling link
         }
-        context.pendingLinks.push({ dir: abs, rules: localRules, target });
+        context.pendingLinks.push({
+          dir: abs,
+          rules: localRules,
+          target,
+          relParts: [...relParts, display],
+        });
       } else {
-        visit(abs, localRules, context, join(dirReal, name));
+        visit(abs, localRules, context, absReal, [...relParts, display]);
       }
       continue;
     }
     let linkTarget: string | undefined;
     if (symlink) {
       // Follow file links only when they stay inside the requested root.
-      let target: string;
+      let target: string | Buffer;
       try {
-        target = realpathSync(abs);
+        target = linkTargetPath(abs, dirReal);
       } catch {
         reportSkip(context, rel, "dangling");
         continue;
@@ -375,11 +490,16 @@ function visit(
         continue;
       }
       // Another name for the file we are about to write is still that file.
-      if (context.skipRealPaths.has(target)) {
+      if (
+        context.skipRealPaths.size > 0 &&
+        [...context.skipRealPaths].some((path) => sameResolvedPath(path, target))
+      ) {
         reportSkip(context, rel, "skip-path");
         continue;
       }
-      linkTarget = target;
+      // The real path is only used for name-based filters (secret files), so
+      // a byte path is carried in the same display form as the packed path.
+      linkTarget = typeof target === "string" ? target : displayPathBytes(target);
     }
     if (context.onlyPaths && !context.onlyPaths.has(rel)) {
       reportSkip(context, rel, "only-paths");
@@ -389,7 +509,7 @@ function visit(
       reportSkip(context, rel, "include");
       continue;
     }
-    if (BINARY_EXT.has(extname(name).toLowerCase())) {
+    if (BINARY_EXT.has(extname(decoded).toLowerCase())) {
       reportSkip(context, rel, "binary");
       continue;
     }
@@ -444,7 +564,7 @@ function reportSkip(
  * allocate the whole file first, which can exhaust memory on huge inputs.
  */
 function readCapped(
-  abs: string,
+  abs: string | Buffer,
   size: number,
   maxBytes: number,
 ): { content: Buffer; truncated: boolean } {

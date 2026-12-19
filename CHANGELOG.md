@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.4] - 2026-12-19
+
+A split-series naming patch. The stale-part cleanup matches exactly the names a split writes, so a zero-padded archive is kept, and a trailing separator in `--out` or `--summary` is rejected instead of writing hidden parts.
+
+Related: [#233 - fix(cli): match stale parts by the exact name a split writes](https://github.com/KodYazicam/ctxpack/pull/233).
+
+### Fixed
+
+- The stale-part pattern accepted `context.01.md` even though no run ever writes a padded index. The file was recognized as ctxpack output by its shape and deleted on the next split run. The pattern now matches exactly the canonical decimal name `partPath()` writes, so an archived part under a padded name is kept.
+  ([#233](https://github.com/KodYazicam/ctxpack/pull/233), closes
+  [#232](https://github.com/KodYazicam/ctxpack/issues/232))
+- `--out` or `--summary` ending in a path separator (a shell completion of a directory adds one) made the writer and the cleanup disagree: a split wrote hidden `dir/.1`, `dir/.2`, … while the cleanup searched for `dir.1` in the parent, so those parts could never be recognized again. A trailing separator is now rejected before the pack is computed or written, since an output names a file.
+
 ## [1.11.3] - 2026-12-19
 
 An output-safety patch. A split part is written only over a file that is already a ctxpack part, so a numbered user file is no longer packed and then silently replaced.

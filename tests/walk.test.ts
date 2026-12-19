@@ -193,6 +193,21 @@ describe("walkFiles odd names", () => {
     expect(walkFiles({ root }).map((file) => file.path)).toEqual(['"l\\376"', "target.txt"]);
   });
 
+  it.skipIf(noRawBytes)("packs a directory once when a link target is not valid UTF-8", () => {
+    const root = temp("ctxpack-raw-link-target-");
+    const dir = Buffer.concat([Buffer.from(`${root}/tgt`), Buffer.from([0xff])]);
+    mkdirSync(dir);
+    writeFileSync(Buffer.concat([dir, Buffer.from("/a.txt")]), "hello\n");
+    symlinkSync(Buffer.concat([Buffer.from("tgt"), Buffer.from([0xff])]), join(root, "link"));
+
+    const skips: SkippedPath[] = [];
+    const files = walkFiles({ root, onSkip: (skip) => skips.push(skip) });
+    // The link resolves to the same raw bytes as the directory, so the second
+    // visit is a duplicate, not a second copy of the content.
+    expect(files.map((file) => file.path)).toEqual(['"tgt\\377"/a.txt']);
+    expect(skips).toEqual([{ path: "link", reason: "seen" }]);
+  });
+
   it.skipIf(noRawBytes)("applies ignore rules to the raw bytes of an invalid name", () => {
     const root = temp("ctxpack-raw-ignore-");
     writeFileSync(join(root, ".gitignore"), "*.log\n");

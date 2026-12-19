@@ -128,7 +128,17 @@ const PATTERNS: SecretPattern[] = [
   { kind: "databricks-token", regex: /\bdapi[a-f0-9]{32}\b/g },
   { kind: "doppler-token", regex: /\bdp\.pt\.[A-Za-z0-9]{40,}\b/g },
   { kind: "age-secret-key", regex: /\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b/gi },
-  { kind: "tailscale-key", regex: /\btskey-[a-z]+-[A-Za-z0-9]{20,}\b/g },
+  // A Tailscale key is `tskey-<type>-<identifier>-<secret>`, two body segments
+  // (the docs example is `tskey-api-abcDEF1CNTRL-091234567890ABCDEF`). One
+  // segment missed every real key, because the identifier is followed by a
+  // dash, and with a 20+ character identifier it redacted only the head and
+  // left the secret segment in the output. The second segment is optional so
+  // a legacy single-segment key stays covered; the lengths follow the shape
+  // secretlint and TruffleHog match.
+  {
+    kind: "tailscale-key",
+    regex: /\btskey-[a-z]{2,20}-[0-9A-Za-z_]{8,40}(?:-[0-9A-Za-z_]{16,60})?\b/g,
+  },
   { kind: "telegram-bot-token", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g },
   { kind: "npm-token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
   { kind: "discord-bot-token", regex: /\b[MN][A-Za-z\d]{23}\.[\w-]{6}\.[\w-]{27}\b/g },

@@ -162,6 +162,7 @@ describe("secrets", () => {
       ["doppler-token", `dp.pt.${"a".repeat(43)}`],
       ["age-secret-key", `AGE-SECRET-KEY-1${"Q".repeat(58)}`],
       ["tailscale-key", `tskey-auth-${"a".repeat(30)}`],
+      ["tailscale-key", `tskey-auth-abcDEF1CNTRL-${"0123456789abcdef".repeat(2)}`],
       ["jwt", `eyJ${"a".repeat(20)}.eyJ${"b".repeat(20)}.${"c".repeat(20)}`],
     ];
     for (const [kind, text] of samples) {

@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.14] - 2026-12-20
+
+A limits patch. The walk and the tree renderer no longer recurse once per level, and list-sized input is no longer spread into a call, so a repository nested thousands of levels deep or a generated ignore file with hundreds of thousands of lines packs normally.
+
+Related: [#254 - fix(walk): handle a path tree and ignore lists larger than the call stack](https://github.com/KodYazicam/ctxpack/pull/254).
+
+### Fixed
+
+- `walkFiles()` recursed once per directory level and `buildTree()` once per path component. A path can be thousands of components deep (Linux allows 4096 bytes, and a repository may carry such a tree), and at that depth Node threw `RangeError: Maximum call stack size exceeded`: a valid repository could not be packed. Both now keep their frames on an explicit stack, with the walk order and the rendered tree unchanged.
+  ([#254](https://github.com/KodYazicam/ctxpack/pull/254), closes
+  [#252](https://github.com/KodYazicam/ctxpack/issues/252))
+- `loadIgnoreRules()` and the CLI's `readIgnoreFiles()` spread a whole ignore file into `push()`, and `formatStats()` spread a list into `Math.max()`. The engine caps call arguments (about 107k), so a generated `.gitignore`, a huge `--ignore-file`, or a stats report with very many extensions threw `RangeError` before any work was done. They append in a loop and reduce now.
+  ([#254](https://github.com/KodYazicam/ctxpack/pull/254), closes
+  [#253](https://github.com/KodYazicam/ctxpack/issues/253))
+
 ## [1.11.13] - 2026-12-20
 
 A stale-part safety patch. A part-like name is only read when it is a regular file, so a FIFO or a link to a device can no longer hang the run.

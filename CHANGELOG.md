@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.13] - 2026-12-20
+
+A stale-part safety patch. A part-like name is only read when it is a regular file, so a FIFO or a link to a device can no longer hang the run.
+
+Related: [#251 - fix(cli): only read a regular file as a stale split part](https://github.com/KodYazicam/ctxpack/pull/251).
+
+### Fixed
+
+- The stale-part scan matched part-like names in the output directory and read every match with `readFileSync()`. A FIFO named `context.2.md` blocks the read forever, and a symlink to an endless device (`/dev/zero`) never reaches EOF; git tracks symlinks, so a cloned repository can carry one, and the action's default output name is `ctxpack.md`. Stale parts are computed on every run with `--out`, so even a single-file pack hung before packing anything. A candidate is now checked with `lstat()` first: only a regular file is read, and a link, FIFO, device, or directory is neither read nor deleted, even when a link's target is a genuine part.
+  ([#251](https://github.com/KodYazicam/ctxpack/pull/251), closes
+  [#250](https://github.com/KodYazicam/ctxpack/issues/250))
+
 ## [1.11.12] - 2026-12-20
 
 A path-list decoding patch. A quoted name is decoded by code point, so a literal astral character survives and `--files-from` still finds the file.

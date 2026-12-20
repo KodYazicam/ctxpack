@@ -47,6 +47,16 @@ const SENSITIVE_KEY_SUFFIX_MAX = 128;
 const SENSITIVE_KEY_BODY = `[A-Za-z0-9_.-]*(?<![A-Za-z])(?:${SENSITIVE_KEY_WORD})(?![A-Za-z])[A-Za-z0-9_.-]{0,${SENSITIVE_KEY_SUFFIX_MAX}}`;
 
 /**
+ * An assignment separator. `=` and `:` (a YAML mapping, a shell operator) are
+ * the plain forms; Make and Go also write a compound operator (`API_KEY :=`,
+ * `TOKEN ?=`, `VAR ::=`), and a single-character class read that as no
+ * assignment at all, so the value stayed in the output. Only the operator is
+ * widened: the value rules, placeholder exclusions, and terminators are the
+ * same for every form.
+ */
+const ASSIGNMENT = "(?:(?:::)?[:?]?=|[=:])";
+
+/**
  * camelCase keys (`dbPassword`, `accessToken`) need their own case-sensitive
  * pattern: under the `i` flag `[A-Z]` also matches a lowercase letter, so the
  * boundary that rejects `tokenizer` cannot express "lowercase, then uppercase".
@@ -97,7 +107,7 @@ export function isPlaceholderSecret(value: string): boolean {
 const PATTERNS: SecretPattern[] = [
   { kind: "private-key", regex: PEM_PRIVATE_KEY },
   { kind: "aws-access-key", regex: /\bAKIA[0-9A-Z]{16}\b/g },
-  { kind: "aws-secret-key", regex: /\b(?:aws)?[_-]?secret[_-]?access[_-]?key\b\s*[:=]\s*['"][A-Za-z0-9/+=]{40}['"]/gi },
+  { kind: "aws-secret-key", regex: new RegExp(`\\b(?:aws)?[_-]?secret[_-]?access[_-]?key\\b\\s*${ASSIGNMENT}\\s*['"][A-Za-z0-9/+=]{40}['"]`, "gi") },
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
   { kind: "github-fine-grained", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
   { kind: "gitlab-token", regex: /\bgl(?:pat|ptt|rt|oas|dt|soat|cbt|ft|imt)-[A-Za-z0-9_-]{20,}\b/g },
@@ -173,7 +183,7 @@ const PATTERNS: SecretPattern[] = [
     // quadratic (a 200 KB minified line took minutes). A match can only start
     // at the beginning of a run, where it can still reach any key inside it.
     regex: new RegExp(
-      `(["']?)(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])${QUOTED_VALUE}\\4`,
+      `(["']?)(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})\\1(\\s*${ASSIGNMENT}\\s*)(["'])${QUOTED_VALUE}\\4`,
       "gi",
     ),
     replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
@@ -191,7 +201,7 @@ const PATTERNS: SecretPattern[] = [
     // redacted there too. A value followed by `(` is an expression
     // (`password=getPassword()`), so it is still left alone.
     regex: new RegExp(
-      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
+      `(?<![A-Za-z0-9_.-])(${SENSITIVE_KEY_BODY})(\\s*${ASSIGNMENT}\\s*)(?!["'\`])([^\\s\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
       "gim",
     ),
     replace: (match, [key, separator, value]) =>
@@ -202,7 +212,7 @@ const PATTERNS: SecretPattern[] = [
     // Same shape as generic-secret, for camelCase keys. Case-sensitive on
     // purpose: the suffix is a capital letter inside the key.
     regex: new RegExp(
-      `(["']?)(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})\\1(\\s*[:=]\\s*)(["'])${QUOTED_VALUE}\\4`,
+      `(["']?)(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})\\1(\\s*${ASSIGNMENT}\\s*)(["'])${QUOTED_VALUE}\\4`,
       "g",
     ),
     replace: (match, [keyQuote, key, separator, valueQuote, value]) =>
@@ -214,7 +224,7 @@ const PATTERNS: SecretPattern[] = [
     kind: "env-secret",
     // The unquoted counterpart, for `dbPassword: value` in YAML or shell.
     regex: new RegExp(
-      `(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})(\\s*[:=]\\s*)(?!["'\`])([^\\s\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
+      `(?<![A-Za-z0-9_.-])(${CAMEL_KEY_BODY})(\\s*${ASSIGNMENT}\\s*)(?!["'\`])([^\\s\`(){}\\[\\]#;,]{8,})(?=[ \\t]*(?:(?:[#;]|//).*)?\\r?$|[ \\t"'\`;,\\]})]|[|&<>])`,
       "gm",
     ),
     replace: (match, [key, separator, value]) =>

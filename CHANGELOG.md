@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.16] - 2026-12-20
+
+A path-resolution patch. A path that steps through a symlink and then `..` is resolved like the kernel does, so an output spelled `link/../out.md` is recognized as the file it names.
+
+Related: [#258 - fix(samefile): resolve .. after a symlink like the kernel](https://github.com/KodYazicam/ctxpack/pull/258).
+
+### Fixed
+
+- `canonicalPath()` called `resolve()` first, which collapses `..` lexically before any link on the way is followed. With `link -> real/deep`, `link/../x` names `real/x` for the kernel (and for `realpath -m`), but the resolver returned `x`: an output spelled `ctxpack . -o link/../out.md` was packed into itself, and the `--out` / `--summary` collision check could compare the wrong pair. The path is now resolved component by component, and `..` is applied to the resolved head. The walker uses the same resolver instead of its own copy.
+  ([#258](https://github.com/KodYazicam/ctxpack/pull/258), closes
+  [#257](https://github.com/KodYazicam/ctxpack/issues/257))
+
 ## [1.11.15] - 2026-12-20
 
 An assignment-operator patch. A secret in a Make or Go assignment (`API_KEY :=`, `TOKEN ?=`, `VAR ::=`) is redacted like one after `=`, instead of being packed in clear text.

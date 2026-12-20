@@ -1,5 +1,5 @@
 import { lstatSync, readlinkSync, statSync } from "node:fs";
-import { join, parse, resolve, sep } from "node:path";
+import { join, parse, sep, isAbsolute } from "node:path";
 
 /**
  * A symbolic link chain this long is a loop (the kernel usually gives up at
@@ -14,41 +14,81 @@ const MAX_LINK_HOPS = 40;
  * non-existent tail is appended unchanged. `realpath()` alone stops at the
  * first missing component, so `out.md` and a dangling link to it would keep
  * comparing as different files.
+ *
+ * The path is resolved left to right, one component at a time, and `..` is
+ * applied to the components already resolved - never to the unresolved tail.
+ * The kernel follows `link` first and only then steps to its parent, so with
+ * `link -> real/deep` the path `link/../x` names `real/x`, while a lexical
+ * `resolve()` would collapse it to `x` and name a different file. That
+ * difference is what lets `--out` and `--summary` be compared as files.
  */
 export function canonicalPath(path: string): string {
-  const absolute = resolve(path);
-  const { root } = parse(absolute);
+  // Make the path absolute without `resolve()`: it would collapse `..`
+  // lexically, before a link on the way could be followed.
+  const absolute = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
+  let root = parse(absolute).root;
   const pending = absolute
     .slice(root.length)
     .split(sep)
     .filter((part) => part !== "" && part !== ".");
+  // The resolved directory, plus the stack of its ancestors so `..` can step
+  // back without a lexical join.
+  const ancestors: string[] = [];
   let current = root;
+  const descend = (part: string): void => {
+    ancestors.push(current);
+    current = join(current, part);
+  };
+  const ascend = (): void => {
+    current = ancestors.pop() ?? root;
+  };
   let hops = 0;
   while (pending.length > 0) {
     const part = pending.shift() as string;
+    if (part === "") continue;
+    if (part === ".") continue;
+    if (part === "..") {
+      ascend();
+      continue;
+    }
     const candidate = join(current, part);
     let link: string | undefined;
     try {
       if (lstatSync(candidate).isSymbolicLink()) link = readlinkSync(candidate);
     } catch {
       // Nothing below a missing component can exist either: keep the rest of
-      // the path exactly as it was written.
-      return join(candidate, ...pending);
+      // the path as written, with `..` still applied to the resolved head.
+      descend(part);
+      for (const rest of pending) {
+        if (rest === "..") ascend();
+        else if (rest !== "" && rest !== ".") descend(rest);
+      }
+      break;
     }
     if (link === undefined) {
-      current = candidate;
+      descend(part);
       continue;
     }
     hops += 1;
-    if (hops > MAX_LINK_HOPS) return join(candidate, ...pending);
-    const target = resolve(current, link);
-    const targetRoot = parse(target).root;
-    const targetParts = target
-      .slice(targetRoot.length)
-      .split(sep)
-      .filter((part) => part !== "" && part !== ".");
-    current = targetRoot;
-    pending.unshift(...targetParts);
+    if (hops > MAX_LINK_HOPS) {
+      descend(part);
+      for (const rest of pending) {
+        if (rest === "..") ascend();
+        else if (rest !== "" && rest !== ".") descend(rest);
+      }
+      break;
+    }
+    // Prepend the raw target, not a resolved one: a `..` inside it is applied
+    // after any link it follows, exactly like the components the user wrote.
+    const target = link;
+    if (isAbsolute(target)) {
+      ancestors.length = 0;
+      root = parse(target).root;
+      current = root;
+    }
+    for (const targetPart of target.split(sep).reverse()) {
+      if (targetPart !== "") pending.unshift(targetPart);
+    }
   }
   return current;
 }

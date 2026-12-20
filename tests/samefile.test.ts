@@ -1,4 +1,4 @@
-import { linkSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -58,5 +58,28 @@ describe("sameFile", () => {
     // A link in an existing parent is still resolved when its target is missing.
     symlinkSync("real.md", join(dir, "link.md"));
     expect(canonicalPath(join(dir, "link.md"))).toBe(join(dir, "real.md"));
+    // `..` after a missing component still steps back over it, like realpath -m.
+    expect(canonicalPath(`${join(dir, "missing")}/../x.md`)).toBe(join(dir, "x.md"));
+  });
+
+  it("resolves .. after following a symlink, like the kernel", () => {
+    const dir = temp();
+    mkdirSync(join(dir, "real", "deep"), { recursive: true });
+    symlinkSync(join("real", "deep"), join(dir, "link"));
+    // A lexical resolve would collapse link/.. to the root; the kernel follows
+    // the link first, so link/.. is the link target's parent.
+    expect(canonicalPath(`${join(dir, "link")}/../x.md`)).toBe(join(dir, "real", "x.md"));
+    expect(canonicalPath(`${join(dir, "link")}/../../x.md`)).toBe(join(dir, "x.md"));
+    // None of the files exists yet, so only the resolved name can match them.
+    expect(sameFile(`${join(dir, "link")}/../x.md`, join(dir, "real", "x.md"))).toBe(true);
+    expect(sameFile(`${join(dir, "link")}/../x.md`, join(dir, "x.md"))).toBe(false);
+  });
+
+  it("resets to the root for an absolute link target", () => {
+    const dir = temp();
+    const elsewhere = temp();
+    mkdirSync(join(elsewhere, "deep"), { recursive: true });
+    symlinkSync(join(elsewhere, "deep"), join(dir, "link"));
+    expect(canonicalPath(`${join(dir, "link")}/../x.md`)).toBe(join(elsewhere, "x.md"));
   });
 });

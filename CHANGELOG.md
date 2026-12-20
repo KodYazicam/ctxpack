@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.15] - 2026-12-20
+
+An assignment-operator patch. A secret in a Make or Go assignment (`API_KEY :=`, `TOKEN ?=`, `VAR ::=`) is redacted like one after `=`, instead of being packed in clear text.
+
+Related: [#256 - fix(secrets): accept a compound assignment separator](https://github.com/KodYazicam/ctxpack/pull/256).
+
+### Fixed
+
+- Every secret pattern matched the assignment separator as a single `[:=]`, so a compound operator was read as no assignment at all: a Makefile variable (`API_KEY := ...`, `TOKEN ?= ...`, `VAR ::= ...`) and a Go short declaration (`password := "..."`) stayed in the output while the same line with `=` was redacted. The AWS secret-access-key pattern had the same separator. It is now one shared fragment that also accepts `:=`, `::=`, and `?=`; the value rules are unchanged, so an expression (`password := getPassword()`) and a placeholder (`API_KEY := "changeme"`) are still left alone.
+  ([#256](https://github.com/KodYazicam/ctxpack/pull/256), closes
+  [#255](https://github.com/KodYazicam/ctxpack/issues/255))
+
 ## [1.11.14] - 2026-12-20
 
 A limits patch. The walk and the tree renderer no longer recurse once per level, and list-sized input is no longer spread into a call, so a repository nested thousands of levels deep or a generated ignore file with hundreds of thousands of lines packs normally.

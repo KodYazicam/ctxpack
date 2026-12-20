@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.21] - 2026-12-20
+
+An ignore-scope patch. An in-tree `.gitignore` is read only when it is a regular file, like git's `O_NOFOLLOW` open, so a checked-out repository can no longer steer the pack with a symlink to a file outside it.
+
+Related: [#269 - fix(gitignore): read only regular in-tree ignore files](https://github.com/KodYazicam/ctxpack/pull/269).
+
+### Fixed
+
+- The root, nested, and ancestor `.gitignore` loaders read the file through a symbolic link. A symlink is a tracked file, so a repository could be cloned with `.gitignore -> ../../some-file`: the pack then depended on a file outside the root - exactly what the walker refuses for git's global `core.excludesFile` - and a link to a huge file made the read unbounded. Git opens an in-tree ignore file with `O_NOFOLLOW`, so a link, even one that points inside the tree, contributes no rules; only a regular file is read now. A FIFO or device named `.gitignore` is skipped as well (git would block on it), while a hard link stays a regular file and is read. `.git/info/exclude` keeps its behaviour: it is not part of the working tree, and git does follow a symlink there.
+  ([#269](https://github.com/KodYazicam/ctxpack/pull/269), closes
+  [#268](https://github.com/KodYazicam/ctxpack/issues/268))
+
 ## [1.11.20] - 2026-12-20
 
 An output-path patch. An `--out` or `--summary` that names a directory is rejected before anything is packed or written, in a single pack and in a split series alike, instead of writing the parts beside the directory or failing after they exist.

@@ -128,6 +128,35 @@ describe("secret redaction gaps", () => {
     expect(redactSecrets("password=getPassword()").text).toBe("password=getPassword()");
   });
 
+  it("redacts a compound assignment separator", () => {
+    const cases: Array<[string, string]> = [
+      ['API_KEY := "hunter2hunter2"', 'API_KEY := "[REDACTED]"'],
+      ['API_KEY ?= "hunter2hunter2"', 'API_KEY ?= "[REDACTED]"'],
+      ['TOKEN ::= "hunter2hunter2"', 'TOKEN ::= "[REDACTED]"'],
+      ['password := "hunter2hunter2"', 'password := "[REDACTED]"'],
+      ["password := hunter2hunter2", "password := [REDACTED]"],
+      ['dbPassword := "hunter2hunter2"', 'dbPassword := "[REDACTED]"'],
+      ["dbPassword ?= hunter2hunter2", "dbPassword ?= [REDACTED]"],
+      [
+        'AWS_SECRET_ACCESS_KEY := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"',
+        "[REDACTED]",
+      ],
+    ];
+    for (const [input, expected] of cases) {
+      expect(redactSecrets(input).text, input).toBe(expected);
+    }
+    // The widened operator must not turn an expression or a placeholder into
+    // a secret: only a literal value is redacted, exactly like `=`.
+    for (const text of [
+      "password := getPassword()",
+      "token := computeToken(input)",
+      'VERSION := "1.2.3"',
+      'API_KEY := "changeme"',
+    ]) {
+      expect(redactSecrets(text).text, text).toBe(text);
+    }
+  });
+
   it("recognizes placeholders", () => {
     for (const value of [
       "",

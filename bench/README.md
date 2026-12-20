@@ -21,8 +21,8 @@ estimator otherwise).
 
 ## Snapshot
 
-- Target: this repository at `dfccd05` (main before this directory existed), 55 files.
-- Host: Linux `aarch64`, Node `v22.23.2`, Python `3.12.3`, 2026-12-16.
+- Target: this repository at `5e74db8` (v1.11.16), 173 files.
+- Host: Linux `aarch64`, Node `v22.23.2`, Python `3.12.3`, 2026-12-20.
 - Commands (each tool's defaults, markdown text output):
   - `ctxpack`: `node dist/cli.js <target> --format markdown --max-tokens 10000000 -o out.md`
   - `repomix` 1.19.0: `repomix <target> --style markdown --output out.md --quiet`
@@ -31,9 +31,9 @@ estimator otherwise).
 
 | Tool | Version | Output bytes | Tokens (cl100k) | Median time |
 | --- | --- | ---: | ---: | ---: |
-| ctxpack | 1.2.1 | 353,811 | 92,832 | 0.82s |
-| repomix | 1.19.0 | 347,256 | 90,780 | 1.03s |
-| gitingest | python3 -m gitingest | 397,037 | 102,404 | 1.24s |
+| ctxpack | 1.11.16 | 611,160 | 161,829 | 1.36s |
+| repomix | 1.19.0 | 455,583 | 119,252 | 1.12s |
+| gitingest | python3 -m gitingest | 695,521 | 179,337 | 1.62s |
 | code2prompt | 4.2.0 | — | — | skipped: no Linux arm64 release |
 
 ## Caveats

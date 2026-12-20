@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.12] - 2026-12-20
+
+A path-list decoding patch. A quoted name is decoded by code point, so a literal astral character survives and `--files-from` still finds the file.
+
+Related: [#249 - fix(escape): keep a literal astral character whole when unquoting a path](https://github.com/KodYazicam/ctxpack/pull/249).
+
+### Fixed
+
+- `unquotePathBytes()` walked a quoted name by UTF-16 code unit and encoded each half on its own, so a literal astral character (an emoji, a musical symbol) became two U+FFFD. `git -c core.quotePath=false ls-files` leaves non-ASCII text literal inside the quotes it adds for a special character, so a file named `😀\mix.txt` was listed as `"😀\\mix.txt"` and decoded to `��\mix.txt`, which matches no file: `--files-from` silently packed nothing for it. The decoder now consumes whole code points, and the same helper covers an unknown escape whose character is astral. BMP text was already correct.
+  ([#249](https://github.com/KodYazicam/ctxpack/pull/249), closes
+  [#248](https://github.com/KodYazicam/ctxpack/issues/248))
+
 ## [1.11.11] - 2026-12-19
 
 An XML path patch. A character XML 1.0 cannot carry is shown in the display form instead of being dropped, so two files never share one path attribute.

@@ -1750,6 +1750,27 @@ describe("split output CLI", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it("rejects an --out or --summary that names a directory before writing", () => {
+    const root = fixture();
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-split-out-dir-"));
+    const series = join(dir, "series");
+    const summary = join(dir, "summary");
+    mkdirSync(series);
+    mkdirSync(summary);
+    const { value: codes } = quietly(() => [
+      // Single pack, split series, and summary all name a file.
+      run([root, "-o", series]),
+      run([root, "-o", series, "--split-tokens", "60"]),
+      run([root, "-o", join(dir, "ctx.md"), "--split-tokens", "60", "--summary", summary]),
+    ]);
+    expect(codes).toEqual([1, 1, 1]);
+    // Nothing beside the directories was written: the split used to create
+    // `series.1`, and the summary used to fail only after every part existed.
+    expect(readdirSync(dir).sort()).toEqual(["series", "summary"]);
+    expect(readdirSync(series)).toEqual([]);
+    expect(readdirSync(summary)).toEqual([]);
+  });
+
   it("removes real parts in every format, even behind a header", () => {
     for (const extra of [["--header", "Review this diff."], ["--format", "json"], ["--format", "xml"]]) {
       const root = fixture();

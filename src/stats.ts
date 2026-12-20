@@ -126,6 +126,13 @@ function extensionOf(path: string): string {
   return extension || "(none)";
 }
 
+/** Largest number, without spreading a list that may be longer than the argument limit. */
+function maxOf(values: number[]): number {
+  let max = -Infinity;
+  for (const value of values) if (value > max) max = value;
+  return max;
+}
+
 /** Human-readable report, mirroring the `ctxpack stats` output. */
 export function formatStats(stats: RepoStats): string {
   // Paths and extensions come from the filesystem (or a JSON pack), so a
@@ -147,9 +154,9 @@ export function formatStats(stats: RepoStats): string {
   if (byExtension.length === 0) {
     lines.push("  (no files)");
   } else {
-    const extWidth = Math.max(...byExtension.map((entry) => entry.extension.length));
-    const filesWidth = Math.max(...byExtension.map((entry) => String(entry.files).length));
-    const bytesWidth = Math.max(...byExtension.map((entry) => String(entry.bytes).length));
+    const extWidth = maxOf(byExtension.map((entry) => entry.extension.length));
+    const filesWidth = maxOf(byExtension.map((entry) => String(entry.files).length));
+    const bytesWidth = maxOf(byExtension.map((entry) => String(entry.bytes).length));
     for (const entry of byExtension) {
       lines.push(
         `  ${entry.extension.padEnd(extWidth)}  ${String(entry.files).padStart(filesWidth)} files  ${String(entry.bytes).padStart(bytesWidth)} bytes  tokens≈${entry.tokens}`,
@@ -160,8 +167,8 @@ export function formatStats(stats: RepoStats): string {
   if (largest.length === 0) {
     lines.push("  (no files)");
   } else {
-    const tokensWidth = Math.max(...largest.map((entry) => String(entry.tokens).length));
-    const bytesWidth = Math.max(...largest.map((entry) => String(entry.bytes).length));
+    const tokensWidth = maxOf(largest.map((entry) => String(entry.tokens).length));
+    const bytesWidth = maxOf(largest.map((entry) => String(entry.bytes).length));
     for (const entry of largest) {
       lines.push(
         `  tokens≈${String(entry.tokens).padStart(tokensWidth)}  ${String(entry.bytes).padStart(bytesWidth)} bytes  ${entry.path}`,

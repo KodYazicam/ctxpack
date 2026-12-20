@@ -343,3 +343,17 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     expect(isExcluded("a/b/c.txt", unignored, false)).toBe(false);
   });
 });
+
+describe("gitignore file limits", () => {
+  it("reads an ignore file with more lines than the argument limit", () => {
+    // Comments keep the compiled rule list small while the line count still
+    // exceeds the engine's limit on call arguments, which a spread hits.
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-big-"));
+    const lines = Array.from({ length: 200_000 }, (_, i) => `# comment ${i}`);
+    lines.push("ignored.txt");
+    writeFileSync(join(dir, ".gitignore"), lines.join("\n") + "\n");
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnored("ignored.txt", rules, false)).toBe(true);
+    expect(isIgnored("kept.txt", rules, false)).toBe(false);
+  });
+});

@@ -1464,8 +1464,10 @@ function readIgnoreFiles(paths: string[]): IgnorePattern[] {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`cannot read ignore file ${abs}: ${message}`);
     }
-    // Same line rules as .gitignore, including CRLF and a final CR.
-    patterns.push(...splitIgnoreLinesBytes(data));
+    // Same line rules as .gitignore, including CRLF and a final CR. A loop,
+    // not push(...lines): an ignore file can hold more lines than the engine
+    // accepts as call arguments.
+    for (const line of splitIgnoreLinesBytes(data)) patterns.push(line);
   }
   return patterns;
 }

@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { walkFiles, type SkippedPath } from "../src/walk.js";
+import { walkFiles, buildTree, type SkippedPath } from "../src/walk.js";
 import { compareCodeUnits } from "../src/order.js";
 
 function temp(prefix: string): string {
@@ -535,6 +535,41 @@ describe("walkFiles onlyPaths", () => {
     expect(walkFiles({ root, onlyPaths: ["src/[ab].ts"] })).toEqual([]);
     // An explicit empty filter keeps nothing.
     expect(walkFiles({ root, onlyPaths: [] })).toEqual([]);
+  });
+});
+
+describe("walkFiles deep trees", () => {
+  it("walks a directory nested deeper than the call stack", () => {
+    const root = temp("ctxpack-deep-");
+    let dir = root;
+    let depth = 0;
+    // A Linux PATH_MAX allows a few thousand single-character levels, deeper
+    // than the JS call stack a recursive walk needs. Another platform hits its
+    // own path limit first, where the case cannot exist.
+    while (depth < 2000) {
+      const next = join(dir, "a");
+      try {
+        mkdirSync(next);
+      } catch {
+        break;
+      }
+      dir = next;
+      depth += 1;
+    }
+    if (depth < 1500) return;
+    writeFileSync(join(dir, "deep.txt"), "deep\n");
+    // The built-in ignore list is off: matching it against a path this deep
+    // is quadratic and would dominate the test, and it has nothing to do with
+    // the walk's depth handling.
+    const files = walkFiles({ root, defaultIgnores: false });
+    expect(files.map((file) => file.path.split("/").length)).toEqual([depth + 1]);
+  }, 120_000);
+
+  it("renders a tree deeper than the call stack", () => {
+    // No filesystem involved: the tree renderer itself must not recurse per
+    // level, because the walker can hand it a path that deep.
+    const path = Array.from({ length: 5000 }, () => "a").join("/");
+    expect(buildTree([path]).split("\n")).toHaveLength(5000);
   });
 });
 

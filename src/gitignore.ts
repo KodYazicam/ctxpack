@@ -89,7 +89,9 @@ export function loadIgnoreRules(
     options.defaults === false ? [] : [...DEFAULT_IGNORES, ...DEFAULT_SECRET_IGNORES];
   const gitignore = join(root, ".gitignore");
   if (existsSync(gitignore)) {
-    lines.push(...readLines(gitignore));
+    // A loop, not push(...lines): a generated ignore file can hold more lines
+    // than the engine accepts as call arguments.
+    for (const line of readLines(gitignore)) lines.push(line);
   }
   return compileLines(lines, "");
 }

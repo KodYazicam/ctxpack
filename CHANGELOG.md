@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.20] - 2026-12-20
+
+An output-path patch. An `--out` or `--summary` that names a directory is rejected before anything is packed or written, in a single pack and in a split series alike, instead of writing the parts beside the directory or failing after they exist.
+
+Related: [#267 - fix(cli): reject an --out or --summary that names a directory](https://github.com/KodYazicam/ctxpack/pull/267).
+
+### Fixed
+
+- The CLI rejected an output that ends with a path separator, but `-o .` names the same directory without one. A split derives its part names from `--out`, so `-o .` wrote `..1` beside the directory (`-o ..` wrote `...1`, `-o /` wrote `/.1`), while a single-file run with the same path failed with `EISDIR` at the write. A `--summary` that is a directory was only discovered after the pack: every part of a split series existed before the run failed. Both flags now reject an existing directory before the pack. The check follows a link exactly like the write - a link to a directory is rejected too - while a dangling link stays allowed, because the write creates its target.
+  ([#267](https://github.com/KodYazicam/ctxpack/pull/267), closes
+  [#266](https://github.com/KodYazicam/ctxpack/issues/266))
+
 ## [1.11.19] - 2026-12-20
 
 A path-resolution patch. A path that steps back over a missing component with `..` resumes resolving links after it, like the kernel, so two spellings of one not-yet-existing output can no longer slip past the `--out` / `--summary` collision check.

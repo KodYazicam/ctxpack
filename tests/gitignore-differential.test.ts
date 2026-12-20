@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -394,5 +394,34 @@ describe("walker honours ignores from outside the packed root", () => {
     const ours = walkFiles({ root }).map((file) => file.path);
     expect(ours).toEqual(["keep.txt"]);
     expect(ours.sort()).toEqual(gitIgnoredAwareFiles(root));
+  });
+
+  it("reads only a regular .gitignore, like git", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-ignore-link-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    // git opens .gitignore with O_NOFOLLOW: the link contributes no rules.
+    writeFileSync(join(repoRoot, "real-ignore"), "secret.txt\n");
+    symlinkSync("real-ignore", join(repoRoot, ".gitignore"));
+    writeTree(repoRoot, ["secret.txt", "keep.txt"]);
+
+    const ours = walkFiles({ root: repoRoot }).map((file) => file.path).sort();
+    expect(ours).toContain("secret.txt");
+    expect(ours).toEqual(gitIgnoredAwareFiles(repoRoot));
+  });
+
+  it("still follows a symlinked .git/info/exclude, like git", () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ctxpack-exclude-link-"));
+    execFileSync("git", ["-C", repoRoot, "init", "-q"]);
+    const outside = mkdtempSync(join(tmpdir(), "ctxpack-exclude-target-"));
+    writeFileSync(join(outside, "exclude"), "excluded.txt\n");
+    // info/exclude is not part of the working tree: git follows the link.
+    rmSync(join(repoRoot, ".git", "info", "exclude"));
+    symlinkSync(join(outside, "exclude"), join(repoRoot, ".git", "info", "exclude"));
+    writeTree(repoRoot, ["pkg/excluded.txt", "pkg/keep.txt"]);
+
+    const root = join(repoRoot, "pkg");
+    const ours = walkFiles({ root }).map((file) => file.path).sort();
+    expect(ours).toEqual(["keep.txt"]);
+    expect(ours).toEqual(gitIgnoredAwareFiles(root));
   });
 });

@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.17] - 2026-12-20
+
+A root-guard patch. A link target that steps through a symlink and then `..` is resolved like the kernel does, so a file outside the packed root can no longer be packed as if it were inside.
+
+Related: [#260 - fix(walk): resolve a link target .. after a link like the kernel](https://github.com/KodYazicam/ctxpack/pull/260).
+
+### Fixed
+
+- `linkTargetPath()` joined the link target to the already-resolved directory and then normalized it lexically, before any link on the way was followed. With `sub/link -> outside/deep`, the target `sub/link/../x` was read as `sub/x`: the `isWithin()` root guard accepted it and the content of `outside/x` was packed as `a.txt`. The same wrong path fed the `seen` set, the secret-file denylist (`realPath`), and the output skip list, so a link could also pack an `--out` or a `.env` it does not really name. The longest existing prefix is now resolved by the kernel (the native `realpath`, Buffer in and out) and only the non-existent tail is folded lexically, where nothing exists to be a link.
+  ([#260](https://github.com/KodYazicam/ctxpack/pull/260), closes
+  [#259](https://github.com/KodYazicam/ctxpack/issues/259))
+
 ## [1.11.16] - 2026-12-20
 
 A path-resolution patch. A path that steps through a symlink and then `..` is resolved like the kernel does, so an output spelled `link/../out.md` is recognized as the file it names.

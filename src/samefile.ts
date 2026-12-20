@@ -43,12 +43,22 @@ export function canonicalPath(path: string): string {
     current = ancestors.pop() ?? root;
   };
   let hops = 0;
+  // Components below a missing one cannot exist, so they are not checked.
+  // `..` can step back to an existing directory, though: resolution resumes
+  // there, so a link after the step back is followed like `realpath -m` does.
+  let missingDepth = 0;
   while (pending.length > 0) {
     const part = pending.shift() as string;
     if (part === "") continue;
     if (part === ".") continue;
     if (part === "..") {
       ascend();
+      if (missingDepth > 0) missingDepth -= 1;
+      continue;
+    }
+    if (missingDepth > 0) {
+      descend(part);
+      missingDepth += 1;
       continue;
     }
     const candidate = join(current, part);
@@ -56,14 +66,9 @@ export function canonicalPath(path: string): string {
     try {
       if (lstatSync(candidate).isSymbolicLink()) link = readlinkSync(candidate);
     } catch {
-      // Nothing below a missing component can exist either: keep the rest of
-      // the path as written, with `..` still applied to the resolved head.
       descend(part);
-      for (const rest of pending) {
-        if (rest === "..") ascend();
-        else if (rest !== "" && rest !== ".") descend(rest);
-      }
-      break;
+      missingDepth = 1;
+      continue;
     }
     if (link === undefined) {
       descend(part);

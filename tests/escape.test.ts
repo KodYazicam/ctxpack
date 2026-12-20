@@ -42,6 +42,15 @@ describe("unquotePathBytes", () => {
     expect(unquotePathBytes('"café.txt"')?.toString("utf8")).toBe("café.txt");
   });
 
+  it("keeps a literal astral character as one code point", () => {
+    // git with core.quotePath=false leaves non-ASCII text literal inside the
+    // quotes it adds for a special character, so a quoted name can hold both an
+    // emoji and an escape. Encoding each UTF-16 half turned the emoji into two
+    // U+FFFD and the decoded path no longer named the file.
+    expect(unquotePathBytes('"😀\\377"')?.toString("hex")).toBe("f09f9880ff");
+    expect(unquotePathBytes('"\\😀"')?.toString("hex")).toBe("f09f9880");
+  });
+
   it("rejects text that is not a complete quoted string", () => {
     expect(unquotePathBytes("plain")).toBeNull();
     expect(unquotePathBytes('"open')).toBeNull();

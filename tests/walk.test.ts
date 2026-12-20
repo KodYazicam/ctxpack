@@ -69,6 +69,38 @@ describe("walkFiles symlinks", () => {
     expect(walkFiles({ root }).map((file) => file.path).sort()).toEqual(["alias.txt", "real.txt"]);
   });
 
+  it("resolves .. after a link in a link target like the kernel", () => {
+    const root = temp("ctxpack-link-target-dotdot-");
+    mkdirSync(join(root, "sub"));
+    mkdirSync(join(root, "real", "deep"), { recursive: true });
+    writeFileSync(join(root, "real", "file.txt"), "hi\n");
+    // sub/link is real/deep, so the `..` that follows it in the target below
+    // is applied to real, not to sub.
+    symlinkSync(join(root, "real", "deep"), join(root, "sub", "link"));
+    symlinkSync("sub/link/../file.txt", join(root, "a.txt"));
+    const files = walkFiles({ root });
+    expect(files.map((file) => file.path)).toEqual(["a.txt", "real/file.txt"]);
+    expect(files.find((file) => file.path === "a.txt")?.realPath).toBe(
+      join(root, "real", "file.txt"),
+    );
+  });
+
+  it("does not pack outside the root when a link target steps through a link and ..", () => {
+    const outside = temp("ctxpack-outside-dotdot-");
+    mkdirSync(join(outside, "deep"));
+    writeFileSync(join(outside, "x"), "OUTSIDE\n");
+    const root = temp("ctxpack-root-dotdot-");
+    mkdirSync(join(root, "sub"));
+    symlinkSync(join(outside, "deep"), join(root, "sub", "link"));
+    symlinkSync("sub/link/../x", join(root, "a.txt"));
+
+    // sub/link/../x is outside/x for the kernel: the root guard must see that
+    // instead of the lexically collapsed sub/x.
+    const skips: SkippedPath[] = [];
+    expect(walkFiles({ root, onSkip: (skip) => skips.push(skip) })).toEqual([]);
+    expect(skips).toContainEqual({ path: "a.txt", reason: "outside-root" });
+  });
+
   it("packs a directory under its real path when a symlink also points at it", () => {
     const root = temp("ctxpack-dedupe-");
     mkdirSync(join(root, "pkg"));

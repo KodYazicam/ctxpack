@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, statSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { displayPathBytes, quotedComponentBytes } from "./rawpath.js";
 
@@ -88,7 +88,7 @@ export function loadIgnoreRules(
   const lines: IgnorePattern[] =
     options.defaults === false ? [] : [...DEFAULT_IGNORES, ...DEFAULT_SECRET_IGNORES];
   const gitignore = join(root, ".gitignore");
-  if (existsSync(gitignore)) {
+  if (isRegularFile(gitignore)) {
     // A loop, not push(...lines): a generated ignore file can hold more lines
     // than the engine accepts as call arguments.
     for (const line of readLines(gitignore)) lines.push(line);
@@ -123,7 +123,7 @@ export function loadNestedIgnore(absDir: string | Buffer, relDir: string): Ignor
     typeof absDir === "string"
       ? join(absDir, ".gitignore")
       : Buffer.concat([absDir, Buffer.from(`${sep}.gitignore`)]);
-  if (!existsSync(file)) return [];
+  if (!isRegularFile(file)) return [];
   // Only the platform separator is normalized: a backslash may be a real
   // filename character on POSIX (and part of a quoted invalid name), so it is
   // not a separator there.
@@ -174,6 +174,8 @@ export function loadAncestorIgnoreRules(root: string): AncestorIgnores {
   // .gitignore of each directory on the way down (a deeper file overrides).
   const groups: Array<{ dir: string; rules: IgnoreRule[] }> = [];
   const exclude = join(commonDir(gitDir), "info", "exclude");
+  // info/exclude is not part of the working tree, and git follows a symlink
+  // there (a .gitignore is opened with O_NOFOLLOW), so it keeps existsSync.
   if (existsSync(exclude)) {
     groups.push({ dir: repoRoot, rules: compileLines(readLines(exclude), "") });
   }
@@ -187,7 +189,7 @@ export function loadAncestorIgnoreRules(root: string): AncestorIgnores {
 
   for (let index = 0; index + 1 < chain.length; index += 1) {
     const file = join(chain[index], ".gitignore");
-    if (existsSync(file)) {
+    if (isRegularFile(file)) {
       groups.push({ dir: chain[index], rules: compileLines(readLines(file), "") });
     }
     // The packed root's own .gitignore is not consulted: git reads it only
@@ -263,6 +265,22 @@ function commonDir(gitDir: string): string {
     return text ? resolve(gitDir, text) : gitDir;
   } catch {
     return gitDir;
+  }
+}
+
+/**
+ * True when `file` is a regular file, checked without following a symlink.
+ * Git opens an in-tree `.gitignore` with O_NOFOLLOW, so a link - even one that
+ * points at a file inside the tree - contributes no rules: a checked-out
+ * repository must not steer the pack with a file outside it. A FIFO or device
+ * is skipped as well (git would block reading it); a hard link is a regular
+ * file and is read, exactly like git.
+ */
+function isRegularFile(file: string | Buffer): boolean {
+  try {
+    return lstatSync(file).isFile();
+  } catch {
+    return false;
   }
 }
 

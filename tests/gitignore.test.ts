@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isExcluded, isIgnored, loadIgnoreRules, loadNestedIgnore, toRelative } from "../src/gitignore.js";
+import { isExcluded, isIgnored, loadAncestorIgnoreRules, loadIgnoreRules, loadNestedIgnore, toRelative } from "../src/gitignore.js";
 
 function rulesFrom(gitignore: string): ReturnType<typeof loadIgnoreRules> {
   const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-"));
@@ -341,6 +341,61 @@ describe("gitignore escapes, globstar placement, and character classes", () => {
     const unignored = rulesFrom("a/**/\n!a/b/\n");
     expect(isExcluded("a/b", unignored, true)).toBe(false);
     expect(isExcluded("a/b/c.txt", unignored, false)).toBe(false);
+  });
+});
+
+describe("in-tree ignore files are read only when they are regular files", () => {
+  // git opens a .gitignore with O_NOFOLLOW: a symlink, even one that points at
+  // a file inside the tree, contributes no rules. Following it would let a
+  // checked-out repository steer the pack with a file outside it.
+  it("does not read a symlinked root .gitignore", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-link-"));
+    writeFileSync(join(dir, "real-ignore"), "secret.txt\n");
+    symlinkSync("real-ignore", join(dir, ".gitignore"));
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnored("secret.txt", rules, false)).toBe(false);
+    // Only the .gitignore is skipped: the built-in defaults still apply.
+    expect(isIgnored("node_modules", rules, true)).toBe(true);
+  });
+
+  it("does not read a symlinked nested .gitignore", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-link-"));
+    mkdirSync(join(dir, "pkg"));
+    writeFileSync(join(dir, "real-ignore"), "generated.ts\n");
+    symlinkSync("../real-ignore", join(dir, "pkg", ".gitignore"));
+    expect(isIgnored("pkg/generated.ts", loadNestedIgnore(join(dir, "pkg"), "pkg"), false)).toBe(
+      false,
+    );
+    // A regular nested .gitignore is still read.
+    mkdirSync(join(dir, "pkg2"));
+    writeFileSync(join(dir, "pkg2", ".gitignore"), "generated.ts\n");
+    expect(
+      isIgnored("pkg2/generated.ts", loadNestedIgnore(join(dir, "pkg2"), "pkg2"), false),
+    ).toBe(true);
+  });
+
+  it("does not read a symlinked ancestor .gitignore", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-link-"));
+    mkdirSync(join(repo, ".git"));
+    mkdirSync(join(repo, "pkg"));
+    writeFileSync(join(repo, "real-ignore"), "secret.txt\n");
+    symlinkSync("real-ignore", join(repo, ".gitignore"));
+    const ancestor = loadAncestorIgnoreRules(join(repo, "pkg"));
+    expect(ancestor.excluded).toBe(false);
+    expect(isIgnored("secret.txt", ancestor.rules, false)).toBe(false);
+  });
+
+  it("still follows a symlinked .git/info/exclude, like git", () => {
+    // Not an in-tree file: git reads info/exclude through a link, so ctxpack
+    // must too.
+    const repo = mkdtempSync(join(tmpdir(), "ctxpack-gitignore-link-"));
+    mkdirSync(join(repo, ".git", "info"), { recursive: true });
+    mkdirSync(join(repo, "pkg"));
+    const target = join(mkdtempSync(join(tmpdir(), "ctxpack-gitignore-link-")), "exclude");
+    writeFileSync(target, "excluded.txt\n");
+    symlinkSync(target, join(repo, ".git", "info", "exclude"));
+    const ancestor = loadAncestorIgnoreRules(join(repo, "pkg"));
+    expect(isIgnored("excluded.txt", ancestor.rules, false)).toBe(true);
   });
 });
 

@@ -295,6 +295,30 @@ describe("formatStats", () => {
     expect(text).toContain("(no files)");
   });
 
+  it("formats a report with more extensions than the argument limit", () => {
+    // Math.max(...list) throws once the list outgrows the engine's limit on
+    // call arguments; a repository with very many distinct extensions (or a
+    // huge --top) must still print.
+    const count = 150_000;
+    const byExtension = Array.from({ length: count }, (_, i) => ({
+      extension: `.e${i}`,
+      files: 1,
+      bytes: 1,
+      tokens: 1,
+    }));
+    const text = formatStats({
+      root: "/repo",
+      files: count,
+      bytes: count,
+      tokens: count,
+      secrets: 0,
+      byExtension,
+      largest: [{ path: "a.txt", bytes: 1, tokens: 1 }],
+    });
+    expect(text).toContain(".e0");
+    expect(text).toContain(`.e${count - 1}`);
+  });
+
   it("escapes control characters in paths and extensions", () => {
     const text = formatStats({
       root: "/tmp/a\nb",

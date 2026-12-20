@@ -7,6 +7,7 @@ import {
   readlinkSync,
   realpathSync,
   statSync,
+  type Dirent,
 } from "node:fs";
 import { isUtf8 } from "node:buffer";
 import { join, extname, resolve, sep, basename, dirname } from "node:path";
@@ -346,14 +347,42 @@ function canonicalPath(path: string): string {
   }
 }
 
-function visit(
+/**
+ * One directory being walked, with the entries still to process. The walk
+ * keeps these frames on an explicit stack instead of the call stack: a
+ * hostile repository may nest directories as deep as the filesystem allows
+ * (a 4096-byte PATH_MAX holds thousands of levels), which is deeper than the
+ * JS call stack.
+ */
+interface WalkFrame {
+  dir: string | Buffer;
+  dirReal: string | Buffer;
+  relParts: string[];
+  /** Rules that apply below this directory: its own .gitignore plus --ignore. */
+  localRules: IgnoreRule[];
+  ordered: Array<{
+    entry: Dirent<Buffer>;
+    name: Buffer;
+    decoded: string;
+    valid: boolean;
+    display: string;
+  }>;
+  index: number;
+}
+
+/**
+ * Prepare one directory for the walk: resolve it against the root, mark it
+ * seen, read it, and compile its rules. Returns null when the directory is
+ * skipped or unreadable; the root itself is not optional and throws instead.
+ */
+function enter(
   dir: string | Buffer,
   rules: IgnoreRule[],
   context: WalkContext,
   dirReal: string | Buffer,
   relParts: string[],
-  isRoot = false,
-): void {
+  isRoot: boolean,
+): WalkFrame | null {
   // `dirReal` is resolved incrementally by the caller: a real directory can
   // only append its name to the parent's real path, so the walk no longer
   // calls realpathSync (O(depth) syscalls) for every directory. Only symlinks
@@ -365,12 +394,12 @@ function visit(
   const relDir = relParts.length === 0 ? "." : relParts.join("/");
   if (!isWithin(context.rootReal, dirReal)) {
     reportSkip(context, relDir, "outside-root");
-    return;
+    return null;
   }
   const realKey = pathKey(dirReal);
   if (context.seen.has(realKey)) {
     reportSkip(context, relDir, "seen");
-    return;
+    return null;
   }
   context.seen.add(realKey);
 
@@ -390,7 +419,7 @@ function visit(
       throw new Error(`cannot read root directory: ${dir}: ${message}`);
     }
     reportSkip(context, relDir, "unreadable");
-    return;
+    return null;
   }
 
   // A name is a byte string: keep the exact bytes for the fs calls and a
@@ -418,14 +447,37 @@ function visit(
       Number(a.entry.isSymbolicLink()) - Number(b.entry.isSymbolicLink()) ||
       compareCodeUnits(a.display, b.display),
   );
+  return { dir, dirReal, relParts, localRules, ordered, index: 0 };
+}
 
-  for (const { entry, name, decoded, valid, display } of ordered) {
+function visit(
+  dir: string | Buffer,
+  rules: IgnoreRule[],
+  context: WalkContext,
+  dirReal: string | Buffer,
+  relParts: string[],
+  isRoot = false,
+): void {
+  const first = enter(dir, rules, context, dirReal, relParts, isRoot);
+  if (first === null) return;
+  // Depth-first with an explicit stack: a directory is pushed on top and fully
+  // walked before the next sibling, exactly like the recursion this replaced,
+  // but without one call frame per level.
+  const stack: WalkFrame[] = [first];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.index >= frame.ordered.length) {
+      stack.pop();
+      continue;
+    }
+    const { entry, name, decoded, valid, display } = frame.ordered[frame.index];
+    frame.index += 1;
     // `.git` is never user content: git refuses to track anything inside it,
     // so a `.gitignore` negation (`!**`) must not pack it either.
     if (valid && decoded === ".git") continue;
-    const abs = joinRaw(dir, name);
-    const absReal = joinRaw(dirReal, name);
-    const rel = [...relParts, display].join("/");
+    const abs = joinRaw(frame.dir, name);
+    const absReal = joinRaw(frame.dirReal, name);
+    const rel = [...frame.relParts, display].join("/");
     // The CLI points this at its own --out / --summary file: a previous run's
     // output must not become part of the next pack. Compare both the literal
     // path and the real one the walker reports (see canonicalPath).
@@ -447,7 +499,7 @@ function visit(
         continue; // dangling link
       }
     }
-    const excludedBy = exclusionRule(rel, localRules, isDir);
+    const excludedBy = exclusionRule(rel, frame.localRules, isDir);
     if (excludedBy) {
       reportSkip(context, rel, "ignored", excludedBy.pattern);
       continue;
@@ -456,19 +508,27 @@ function visit(
       if (symlink) {
         let target: string | Buffer;
         try {
-          target = linkTargetPath(abs, dirReal);
+          target = linkTargetPath(abs, frame.dirReal);
         } catch {
           reportSkip(context, rel, "dangling");
           continue; // dangling link
         }
         context.pendingLinks.push({
           dir: abs,
-          rules: localRules,
+          rules: frame.localRules,
           target,
-          relParts: [...relParts, display],
+          relParts: [...frame.relParts, display],
         });
       } else {
-        visit(abs, localRules, context, absReal, [...relParts, display]);
+        const child = enter(
+          abs,
+          frame.localRules,
+          context,
+          absReal,
+          [...frame.relParts, display],
+          false,
+        );
+        if (child !== null) stack.push(child);
       }
       continue;
     }
@@ -477,7 +537,7 @@ function visit(
       // Follow file links only when they stay inside the requested root.
       let target: string | Buffer;
       try {
-        target = linkTargetPath(abs, dirReal);
+        target = linkTargetPath(abs, frame.dirReal);
       } catch {
         reportSkip(context, rel, "dangling");
         continue;
@@ -656,17 +716,36 @@ export function buildTree(paths: string[]): string {
 }
 
 function renderTree(node: Record<string, unknown>, prefix: string): string[] {
-  const names = Object.keys(node).sort(compareCodeUnits);
   const lines: string[] = [];
-  names.forEach((name, index) => {
-    const last = index === names.length - 1;
-    const branch = last ? "└── " : "├── ";
-    lines.push(`${prefix}${branch}${displayPath(name)}`);
-    const child = node[name] as Record<string, unknown>;
-    if (Object.keys(child).length > 0) {
-      const next = prefix + (last ? "    " : "│   ");
-      lines.push(...renderTree(child, next));
+  // An explicit stack, like the walk: a path may be thousands of components
+  // deep, and one call frame per level would overflow the JS stack.
+  const stack: Array<{
+    node: Record<string, unknown>;
+    prefix: string;
+    names: string[];
+    index: number;
+  }> = [{ node, prefix, names: Object.keys(node).sort(compareCodeUnits), index: 0 }];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.index >= frame.names.length) {
+      stack.pop();
+      continue;
     }
-  });
+    const name = frame.names[frame.index];
+    frame.index += 1;
+    const last = frame.index === frame.names.length;
+    const branch = last ? "└── " : "├── ";
+    lines.push(`${frame.prefix}${branch}${displayPath(name)}`);
+    const child = frame.node[name] as Record<string, unknown>;
+    const childNames = Object.keys(child);
+    if (childNames.length > 0) {
+      stack.push({
+        node: child,
+        prefix: frame.prefix + (last ? "    " : "│   "),
+        names: childNames.sort(compareCodeUnits),
+        index: 0,
+      });
+    }
+  }
   return lines;
 }

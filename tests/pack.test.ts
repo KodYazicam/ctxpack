@@ -793,6 +793,16 @@ describe("cli", () => {
     const missing = capture([root, "--ignore-file", join(root, "missing.ignore")]);
     expect(missing.code).toBe(1);
     expect(missing.errors).toContain("cannot read ignore file");
+
+    // An ignore file can hold more lines than the engine accepts as call
+    // arguments; a spread would throw before the first rule is compiled.
+    const huge = join(mkdtempSync(join(tmpdir(), "ctxpack-ignore-huge-")), "huge.ignore");
+    writeFileSync(
+      huge,
+      Array.from({ length: 200_000 }, (_, i) => `# comment ${i}`).join("\n") + "\n",
+    );
+    const hugeRun = capture([root, "--ignore-file", huge, "--dry-run"]);
+    expect(hugeRun.code).toBe(0);
   });
 
   it("passes --header to the pack and to every split part", () => {

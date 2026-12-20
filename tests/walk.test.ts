@@ -48,6 +48,20 @@ describe("walkFiles symlinks", () => {
     ).toEqual(["sub/data.ts"]);
   });
 
+  it("skips its own output when the path steps through a link and ..", () => {
+    const root = temp("ctxpack-skip-link-dotdot-");
+    mkdirSync(join(root, "sub", "deep"), { recursive: true });
+    writeFileSync(join(root, "sub", "out.md"), "# previous pack\n");
+    writeFileSync(join(root, "keep.txt"), "keep\n");
+    symlinkSync(join("sub", "deep"), join(root, "link"));
+
+    // link/.. is sub (the kernel follows the link before stepping to its
+    // parent), so this names sub/out.md - the file that must not be packed.
+    expect(
+      walkFiles({ root, skipPaths: [`${join(root, "link")}/../out.md`] }).map((file) => file.path),
+    ).toEqual(["keep.txt"]);
+  });
+
   it("keeps a file symlink that stays inside the root", () => {
     const root = temp("ctxpack-root-");
     writeFileSync(join(root, "real.txt"), "inside\n");

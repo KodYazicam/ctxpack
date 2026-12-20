@@ -10,8 +10,9 @@ import {
   type Dirent,
 } from "node:fs";
 import { isUtf8 } from "node:buffer";
-import { join, extname, resolve, sep, basename, dirname } from "node:path";
+import { join, extname, resolve, sep } from "node:path";
 import { compareCodeUnits } from "./order.js";
+import { canonicalPath } from "./samefile.js";
 import { escapeControlChars } from "./escape.js";
 import { displayComponent, displayPathBytes, splitPathBytes } from "./rawpath.js";
 import { normalizeListedPath } from "./pathlist.js";
@@ -330,22 +331,10 @@ function sameResolvedPath(resolved: string, path: string | Buffer): boolean {
  * The path the walker would report for `path`. A directory reachable both
  * directly and through a symlink is packed once, under its real path, so a
  * skip path must be compared in the same space or `-o link/out.md` would pack
- * the previous output (the walker sees `sub/out.md`). A path that does not
- * exist yet is resolved through its parent, and an existing file or symlink
- * resolves completely.
+ * the previous output (the walker sees `sub/out.md`). The resolver lives in
+ * samefile.ts: it follows links left to right, so `-o link/../out.md` names
+ * the same file here as it does for the write.
  */
-function canonicalPath(path: string): string {
-  const abs = resolve(path);
-  try {
-    return realpathSync(abs);
-  } catch {
-    try {
-      return join(realpathSync(dirname(abs)), basename(abs));
-    } catch {
-      return abs;
-    }
-  }
-}
 
 /**
  * One directory being walked, with the entries still to process. The walk

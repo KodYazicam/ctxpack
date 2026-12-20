@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.19] - 2026-12-20
+
+A path-resolution patch. A path that steps back over a missing component with `..` resumes resolving links after it, like the kernel, so two spellings of one not-yet-existing output can no longer slip past the `--out` / `--summary` collision check.
+
+Related: [#265 - fix(samefile): resume resolution after .. steps back over a missing component](https://github.com/KodYazicam/ctxpack/pull/265).
+
+### Fixed
+
+- `canonicalPath()` stopped resolving at the first missing component and folded the rest of the path lexically, applying `..` to the resolved head. But `..` can step back onto an existing directory, and a link after it is followed by the kernel (and `realpath -m`): `missing/../link/x.md` with `link -> real` names `real/x.md`, while the resolver returned `link/x.md`. `sameFile()` is the guard that keeps `--out` and `--summary` apart: neither file exists yet, so the inode fallback cannot help, and the summary could silently replace the pack output. The walker's skip list for a previous output had the same blind spot.
+  ([#265](https://github.com/KodYazicam/ctxpack/pull/265), closes
+  [#264](https://github.com/KodYazicam/ctxpack/issues/264))
+
 ## [1.11.18] - 2026-12-20
 
 A symlink-scope patch. A link that points into `.git` is skipped like the directory itself, so git's own storage - including the local git config - can no longer be packed through a tracked `link -> .git`.

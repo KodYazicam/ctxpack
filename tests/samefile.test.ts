@@ -75,6 +75,20 @@ describe("sameFile", () => {
     expect(sameFile(`${join(dir, "link")}/../x.md`, join(dir, "x.md"))).toBe(false);
   });
 
+  it("resumes resolution after .. steps back over a missing component", () => {
+    const dir = temp();
+    mkdirSync(join(dir, "real"), { recursive: true });
+    symlinkSync("real", join(dir, "link"));
+    // Nothing below `missing` is checked, but `..` returns to an existing
+    // directory: the link after it is resolved again, like realpath -m.
+    expect(canonicalPath(`${join(dir, "missing")}/../link/x.md`)).toBe(
+      join(dir, "real", "x.md"),
+    );
+    expect(sameFile(`${join(dir, "missing")}/../link/x.md`, join(dir, "real", "x.md"))).toBe(
+      true,
+    );
+  });
+
   it("resets to the root for an absolute link target", () => {
     const dir = temp();
     const elsewhere = temp();

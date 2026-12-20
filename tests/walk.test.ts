@@ -464,6 +464,28 @@ describe("walkFiles ignore files", () => {
     expect(walkFiles({ root, extraIgnore: ["!**"] }).map((file) => file.path)).toEqual(["a.txt"]);
     expect(walkFiles({ root, include: [".git/**"] }).map((file) => file.path)).toEqual([]);
   });
+
+  it("never packs a symlink whose target is inside .git", () => {
+    const root = temp("ctxpack-dotgit-link-");
+    mkdirSync(join(root, ".git", "hooks"), { recursive: true });
+    writeFileSync(join(root, ".git", "config"), "[core]\n");
+    writeFileSync(join(root, ".git", "hooks", "pre-commit.sample"), "#!/bin/sh\n");
+    mkdirSync(join(root, "pkg", ".git"), { recursive: true });
+    writeFileSync(join(root, "pkg", ".git", "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(join(root, "a.txt"), "inside\n");
+    symlinkSync(".git", join(root, "gitdir"));
+    symlinkSync(".git/hooks", join(root, "hooks-link"));
+    symlinkSync(".git/config", join(root, "config-link"));
+    symlinkSync("pkg/.git", join(root, "nested"));
+
+    expect(walkFiles({ root }).map((file) => file.path)).toEqual(["a.txt"]);
+    // A root below .git is an explicit request, not something to guard.
+    expect(
+      walkFiles({ root: join(root, ".git") })
+        .map((file) => file.path)
+        .sort(),
+    ).toEqual(["config", "hooks/pre-commit.sample"]);
+  });
 });
 
 describe("walkFiles ignore precedence", () => {

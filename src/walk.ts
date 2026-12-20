@@ -270,7 +270,25 @@ function pathKey(path: string | Buffer): string {
 
 const DOT = Buffer.from(".");
 const DOTDOT = Buffer.from("..");
+const DOT_GIT = Buffer.from(".git");
 const SLASH = Buffer.from("/");
+
+/**
+ * True when a resolved symlink target below the root passes through a `.git`
+ * directory. The walk skips an entry named `.git` at any depth, but a symlink
+ * is judged by its target, not by its name: without this a tracked
+ * `link -> .git` would pack git's own storage (config, hooks, objects) into the
+ * context. Only the part below the root counts, so an explicit `ctxpack .git`
+ * still packs what the user asked for.
+ */
+function isInsideGitDir(root: string, target: string | Buffer): boolean {
+  if (!isWithin(root, target)) return false;
+  const rootBytes = Buffer.from(root.endsWith(sep) ? root.slice(0, -sep.length) : root, "utf8");
+  const targetBytes = asBuffer(target);
+  return splitPathBytes(targetBytes.subarray(rootBytes.length)).some((part) =>
+    part.equals(DOT_GIT),
+  );
+}
 
 /** Join raw `/`-separated path components. */
 function joinBytes(parts: Buffer[], absolute: boolean): Buffer {
@@ -534,6 +552,10 @@ function visit(
           reportSkip(context, rel, "dangling");
           continue; // dangling link
         }
+        if (isInsideGitDir(context.rootReal, target)) {
+          reportSkip(context, rel, "ignored", ".git");
+          continue;
+        }
         context.pendingLinks.push({
           dir: abs,
           rules: frame.localRules,
@@ -565,6 +587,10 @@ function visit(
       }
       if (!isWithin(context.rootReal, target)) {
         reportSkip(context, rel, "outside-root");
+        continue;
+      }
+      if (isInsideGitDir(context.rootReal, target)) {
+        reportSkip(context, rel, "ignored", ".git");
         continue;
       }
       // Another name for the file we are about to write is still that file.

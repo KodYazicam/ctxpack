@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.18] - 2026-12-20
+
+A symlink-scope patch. A link that points into `.git` is skipped like the directory itself, so git's own storage - including the local git config - can no longer be packed through a tracked `link -> .git`.
+
+Related: [#263 - fix(walk): never follow a symlink into .git](https://github.com/KodYazicam/ctxpack/pull/263).
+
+### Fixed
+
+- The walk skips an entry named `.git`, but a symlink is judged by its target, not by its name: `link -> .git`, `link -> .git/hooks`, and a file link to `.git/config` were followed, so a repository carrying such a link packed git's own storage (the local config with its remote URLs and credentials, hook samples, objects) under the link name. A resolved target below the root with a `.git` component is now skipped for directory and file links alike. The check is relative to the packed root, so an explicit `ctxpack .git` still packs what the user asked for.
+  ([#263](https://github.com/KodYazicam/ctxpack/pull/263), closes
+  [#262](https://github.com/KodYazicam/ctxpack/issues/262))
+
 ## [1.11.17] - 2026-12-20
 
 A root-guard patch. A link target that steps through a symlink and then `..` is resolved like the kernel does, so a file outside the packed root can no longer be packed as if it were inside.

@@ -272,6 +272,12 @@ const DOT = Buffer.from(".");
 const DOTDOT = Buffer.from("..");
 const SLASH = Buffer.from("/");
 
+/** Join raw `/`-separated path components. */
+function joinBytes(parts: Buffer[], absolute: boolean): Buffer {
+  const body = parts.flatMap((part, index) => (index === 0 ? [part] : [SLASH, part]));
+  return Buffer.concat(absolute ? [SLASH, ...body] : body);
+}
+
 /** Lexically resolve `.` and `..` in a raw `/`-separated path. */
 function normalizeBytes(path: Buffer): Buffer {
   const absolute = path[0] === 0x2f;
@@ -285,16 +291,50 @@ function normalizeBytes(path: Buffer): Buffer {
     }
     parts.push(part);
   }
-  const body = Buffer.concat(parts.flatMap((part, index) => (index === 0 ? [part] : [SLASH, part])));
-  return absolute ? Buffer.concat([SLASH, body]) : body;
+  return joinBytes(parts, absolute);
+}
+
+/**
+ * `realpath -m` for a raw path. The longest existing prefix is resolved by the
+ * kernel, so every link in it is followed before a `..` is applied (with
+ * `link -> real/deep`, `link/../x` names `real/x`, not `x`); the missing tail
+ * is then appended with `.` and `..` folded lexically, which is what the
+ * kernel would do there too - nothing in it exists, so nothing in it can be a
+ * link. Resolving the whole path lexically first is what the walker used to
+ * do, and it let a link target step out of the root while still reading as
+ * inside it.
+ */
+function canonicalBytes(path: Buffer): Buffer {
+  const absolute = path.length > 0 && path[0] === 0x2f;
+  const parts = splitPathBytes(path).filter((part) => part.length > 0);
+  for (let end = parts.length; end >= 0; end -= 1) {
+    let resolved: Buffer;
+    try {
+      // Buffer in, Buffer out: a component that is not valid UTF-8 is carried
+      // exactly, and the kernel resolves the prefix as it really is. The
+      // native binding is the C library's realpath(): Node's JS fallback
+      // collapses `..` lexically before following a link on the way, exactly
+      // the bug this function exists to avoid.
+      resolved = (realpathSync.native ?? realpathSync)(
+        joinBytes(parts.slice(0, end), absolute),
+        { encoding: "buffer" },
+      );
+    } catch {
+      continue;
+    }
+    const tail = parts.slice(end);
+    if (tail.length === 0) return resolved;
+    return normalizeBytes(Buffer.concat([resolved, ...tail.flatMap((part) => [SLASH, part])]));
+  }
+  return normalizeBytes(path);
 }
 
 /**
  * The real target of a symlink. `realpathSync` cannot resolve a link whose own
  * name, or whose target, is not valid UTF-8 (it decodes the path on the way),
  * so the link target is read as raw bytes, joined with the already-resolved
- * directory, and normalized. A normalized target that is valid UTF-8 is then
- * resolved the rest of the way; one that is not stays a Buffer.
+ * directory, and resolved component by component. The result is a string when
+ * it is valid UTF-8 and a Buffer (the exact bytes) when it is not.
  */
 function linkTargetPath(link: string | Buffer, dirReal: string | Buffer): string | Buffer {
   let target: Buffer;
@@ -309,16 +349,8 @@ function linkTargetPath(link: string | Buffer, dirReal: string | Buffer): string
   }
   const absolute = target.length > 0 && target[0] === 0x2f;
   const joined = absolute ? target : Buffer.concat([asBuffer(dirReal), SEP_BYTES, target]);
-  const normalized = normalizeBytes(joined);
-  if (isUtf8(normalized)) {
-    const text = normalized.toString("utf8");
-    try {
-      return realpathSync(text);
-    } catch {
-      return text;
-    }
-  }
-  return normalized;
+  const resolved = canonicalBytes(joined);
+  return isUtf8(resolved) ? resolved.toString("utf8") : resolved;
 }
 
 /** Does the resolved string path name the same file as `path`? */

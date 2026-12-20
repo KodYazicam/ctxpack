@@ -1117,6 +1117,28 @@ export function run(argv: string[]): number {
     console.error("--summary must name a file, not end with a path separator");
     return 1;
   }
+  // The other directory spelling: `-o .` has no trailing separator but names
+  // one. A split derives its part names from --out, so it wrote `..1` beside
+  // the directory instead of failing, and a --summary that is a directory
+  // failed only after the parts were written. stat follows a link, like the
+  // write: a link to a directory would fail with EISDIR too, while a dangling
+  // link is fine (the write creates its target).
+  for (const [flag, path] of [
+    ["--out", out],
+    ["--summary", summaryFile],
+  ] as const) {
+    if (path === undefined) continue;
+    let isDirectory = false;
+    try {
+      isDirectory = statSync(path).isDirectory();
+    } catch {
+      // Nothing exists at the path yet: the write decides.
+    }
+    if (isDirectory) {
+      console.error(`${flag} must name a file, not a directory`);
+      return 1;
+    }
+  }
   const maxFileBytes = args.maxFileBytes ?? config?.maxFileBytes;
   const splitTokens = args.splitTokens ?? config?.splitTokens;
   const header = args.header ?? config?.header;

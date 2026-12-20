@@ -1537,9 +1537,15 @@ function escapeRegExp(text: string): string {
  * not ours to delete, so each format is recognized by its document shape
  * instead of a substring anywhere in the text.
  */
-function isCtxpackPart(path: string): boolean {
+export function isCtxpackPart(path: string): boolean {
   let text: string;
   try {
+    // A part is a regular file, and only the name was matched so far. Reading
+    // whatever carries the name is not safe: a FIFO blocks readFileSync
+    // forever, and a device (or a symlink to one, which git can track) never
+    // reaches EOF. lstat, not stat: a link is not a part this tool wrote, so
+    // its target is never read or deleted.
+    if (!lstatSync(path).isFile()) return false;
     text = readFileSync(path, "utf8");
   } catch {
     return false;

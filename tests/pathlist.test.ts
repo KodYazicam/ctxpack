@@ -105,6 +105,15 @@ describe("readPathLists", () => {
     expect(readPathLists([quoted])).toEqual(['a"b/file.txt']);
   });
 
+  it("keeps a literal astral character in a quoted line", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
+    const quoted = join(dir, "quoted-astral.txt");
+    // git -c core.quotePath=false leaves the emoji literal and escapes the
+    // backslash of the name, so the line mixes a surrogate pair with an escape.
+    writeFileSync(quoted, '"😀\\\\mix.txt"\n');
+    expect(readPathLists([quoted])).toEqual(["😀\\mix.txt"]);
+  });
+
   it("keeps a NUL-separated entry literal, as git -z emits it", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
     const raw = join(dir, "raw-literal.bin");

@@ -64,16 +64,25 @@ export function quotePathBytes(name: Buffer): string {
  * exact bytes. Returns null when the text is not a complete quoted string
  * (no surrounding quotes or a trailing escape). A character that is not part
  * of an escape is kept as its UTF-8 bytes, so a hand-written quoted name with
- * literal non-ASCII text still round-trips.
+ * literal non-ASCII text still round-trips. Text is consumed by code point,
+ * not by UTF-16 code unit: an astral character (an emoji, a musical symbol) is
+ * one surrogate pair, and encoding each half on its own produced two U+FFFD.
  */
 export function unquotePathBytes(text: string): Buffer | null {
   if (text.length < 2 || text[0] !== '"' || text[text.length - 1] !== '"') return null;
   const body = text.slice(1, -1);
   const bytes: number[] = [];
+  // UTF-8 bytes of the character at `index`, moving past a whole surrogate
+  // pair. A lone surrogate encodes as U+FFFD, which is all Buffer can do.
+  const pushChar = (index: number): number => {
+    const symbol = String.fromCodePoint(body.codePointAt(index) as number);
+    bytes.push(...Buffer.from(symbol, "utf8"));
+    return symbol.length - 1;
+  };
   for (let i = 0; i < body.length; i += 1) {
     const ch = body[i];
     if (ch !== "\\") {
-      bytes.push(...Buffer.from(ch, "utf8"));
+      i += pushChar(i);
       continue;
     }
     i += 1;
@@ -118,7 +127,7 @@ export function unquotePathBytes(text: string): Buffer | null {
           }
           bytes.push(parseInt(octal, 8) & 0xff);
         } else {
-          bytes.push(...Buffer.from(escaped, "utf8"));
+          i += pushChar(i);
         }
     }
   }

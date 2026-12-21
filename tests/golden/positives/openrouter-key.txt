@@ -1,0 +1,3 @@
+sk-or-v1-{{hex:64}}
+===== expected =====
+[REDACTED]

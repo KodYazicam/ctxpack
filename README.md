@@ -466,13 +466,14 @@ ctxpack . --max-tokens 400000 --split-tokens 60000 -o context.md
 
 On by default. Patterns:
 
-- AWS access keys (`AKIA…`)
+- AWS access keys (`AKIA…` / `ASIA…`)
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
 - GitLab tokens (`glpat-`, `glptt-`, `glrt-`, `gloas-`, `gldt-`, `glsoat-`, `glcbt-`, `glft-`, `glimt-`)
 - HashiCorp Vault tokens (`hvs.`, `hvb.`, `hvr.`)
 - OpenAI-like keys (`sk-` 32+, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
 - Hugging Face tokens (`hf_…`)
+- OpenRouter keys (`sk-or-v1-…`) and Perplexity keys (`pplx-…`)
 - Stripe secret (`sk_live_`) and restricted (`rk_live_`) keys, and `whsec_` webhook secrets (a publishable `pk_live_` key is not a secret)
 - SendGrid keys (`SG.…`)
 - Slack tokens (`xox…`, `xapp…`) and `hooks.slack.com` webhook URLs

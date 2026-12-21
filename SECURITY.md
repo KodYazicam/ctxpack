@@ -18,12 +18,12 @@ It **will** put source into the output file. Treat `prompt.md` as sensitive:
 
 Redaction is regex-based. It is a seatbelt, not a vault. It matches:
 
-- AWS access keys (`AKIA…`) and secret access key assignments
+- AWS access keys (`AKIA…` / `ASIA…`) and secret access key assignments
 - GitHub tokens (`ghp_`, `gho_`, `github_pat_`)
 - GitLab tokens (`glpat-`, `glptt-`, `glrt-`, `gloas-`, and the other `gl*` prefixes)
 - OpenAI keys (`sk-…`, `sk-proj-…`, `sk-svcacct-…`)
 - Anthropic (`sk-ant-…`)
-- Hugging Face tokens (`hf_…`)
+- Hugging Face tokens (`hf_…`), OpenRouter (`sk-or-v1-…`), and Perplexity (`pplx-…`) keys
 - Stripe live / webhook secrets
 - SendGrid keys (`SG.…`)
 - Slack tokens and webhook URLs

@@ -424,7 +424,10 @@ describe("walkFiles deep trees", () => {
       }
       writeFileSync(join(dir, "leaf.txt"), "leaf\n");
       const start = performance.now();
-      const files = walkFiles({ root });
+      // No ignore rules: the bound measures path resolution, the thing that
+      // was cubic, not the per-rule matching cost (which grows with depth on
+      // its own and made this a wall-clock flake on a loaded machine).
+      const files = walkFiles({ root, defaultIgnores: false, allowSecretFiles: true });
       expect(files).toHaveLength(1);
       expect(files[0].path.endsWith("leaf.txt")).toBe(true);
       // Resolving the full path of every directory was cubic: minutes here.

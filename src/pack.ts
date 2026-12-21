@@ -518,12 +518,15 @@ const XML_UNREPRESENTABLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF
  * newline, or carriage return becomes a space before the document is read.
  * Character references survive that step, so a path is kept byte-exact.
  * A character XML cannot represent is shown in the same `\uXXXX` display form
- * markdown uses, instead of being deleted.
+ * markdown uses, instead of being deleted. The backslash itself is escaped as
+ * `\\` first: a file may be named with the literal text `\u0001`, and without
+ * this it would share an attribute with the file named with the character
+ * U+0001 - the very ambiguity the display form exists to remove. A reader
+ * decodes `\\` as one backslash and `\uXXXX` as an unrepresentable character.
  */
 function escapeXmlAttribute(value: string): string {
-  const visible = value.replace(
-    XML_UNREPRESENTABLE,
-    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  const visible = value
+    .replaceAll("\\", "\\\\")
+    .replace(XML_UNREPRESENTABLE, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
   return escapeXml(visible).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;");
 }

@@ -106,7 +106,12 @@ export function isPlaceholderSecret(value: string): boolean {
 
 const PATTERNS: SecretPattern[] = [
   { kind: "private-key", regex: PEM_PRIVATE_KEY },
-  { kind: "aws-access-key", regex: /\bAKIA[0-9A-Z]{16}\b/g },
+  // An AWS access key ID is a 4-character type prefix plus 16 uppercase
+  // alphanumerics. AKIA is a long-lived IAM key, but STS temporary credentials
+  // use other prefixes (ASIA is the common one), and a temporary key in a CI
+  // log or shell history is just as sensitive. The prefix set follows the
+  // gitleaks rule.
+  { kind: "aws-access-key", regex: /\b(?:A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[0-9A-Z]{16}\b/g },
   { kind: "aws-secret-key", regex: new RegExp(`\\b(?:aws)?[_-]?secret[_-]?access[_-]?key\\b\\s*${ASSIGNMENT}\\s*['"][A-Za-z0-9/+=]{40}['"]`, "gi") },
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
   { kind: "github-fine-grained", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
@@ -115,6 +120,10 @@ const PATTERNS: SecretPattern[] = [
   { kind: "openai-key", regex: /\bsk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "openai-key", regex: /\bsk-[A-Za-z0-9]{32,}\b/g },
   { kind: "anthropic-key", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
+  // The OpenAI pattern stops at the first hyphen after `sk-`, so a prefixed
+  // OpenAI-compatible key (OpenRouter) needs its own pattern.
+  { kind: "openrouter-key", regex: /\bsk-or-v1-[A-Za-z0-9]{32,}\b/g },
+  { kind: "perplexity-key", regex: /\bpplx-[A-Za-z0-9]{32,}\b/g },
   { kind: "huggingface-token", regex: /\bhf_[A-Za-z0-9]{30,}\b/g },
   // pk_live_ is Stripe's publishable key: it is meant for client-side code and
   // grants no account access, so it is not a secret. sk_ (secret) and rk_

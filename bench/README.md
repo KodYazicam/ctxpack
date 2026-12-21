@@ -21,7 +21,7 @@ estimator otherwise).
 
 ## Snapshot
 
-- Target: this repository at `655f412` (v1.11.21), 173 files.
+- Target: this repository at `fb726b5` (v1.11.23), 176 files.
 - Host: Linux `aarch64`, Node `v22.23.2`, Python `3.12.3`, 2026-12-21.
 - Commands (each tool's defaults, markdown text output):
   - `ctxpack`: `node dist/cli.js <target> --format markdown --max-tokens 10000000 -o out.md`
@@ -31,10 +31,10 @@ estimator otherwise).
 
 | Tool | Version | Output bytes | Tokens (cl100k) | Median time |
 | --- | --- | ---: | ---: | ---: |
-| ctxpack | 1.11.21 | 628,880 | 166,495 | 2.01s |
-| repomix | 1.19.0 | 467,402 | 122,359 | 1.56s |
-| gitingest | python3 -m gitingest | 714,204 | 184,248 | 2.41s |
-| code2prompt | 4.2.0 | — | — | skipped: no Linux arm64 release |
+| ctxpack | 1.11.23 | 637,592 | 169,072 | 4.39s |
+| repomix | 1.19.0 | 473,200 | 124,121 | 3.52s |
+| gitingest | python3 -m gitingest | 724,071 | 187,056 | 6.02s |
+| code2prompt | — | — | — | skipped: not installed |
 
 ## Caveats
 

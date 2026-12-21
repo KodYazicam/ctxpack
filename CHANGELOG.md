@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.22] - 2026-12-21
+
+An XML path-attribute patch. A literal backslash in a packed path is escaped in the XML `path` attribute, so the `\uXXXX` display form for a character XML cannot carry stays unambiguous.
+
+Related: [#273 - fix(xml): escape a backslash in a path attribute so the display form is unambiguous](https://github.com/KodYazicam/ctxpack/pull/273).
+
+### Fixed
+
+- `escapeXmlAttribute` wrote a character XML 1.0 cannot represent as `\uXXXX` but left a literal backslash untouched: a file named with the text `\u0001` and a file named with the character U+0001 shared one `path` attribute, so a reader could not tell the two apart - the exact ambiguity the display form exists to remove. A backslash is now written as `\\` first, so a reader decodes `\\` as one backslash and `\uXXXX` as an unrepresentable character.
+  ([#273](https://github.com/KodYazicam/ctxpack/pull/273))
+
 ## [1.11.21] - 2026-12-20
 
 An ignore-scope patch. An in-tree `.gitignore` is read only when it is a regular file, like git's `O_NOFOLLOW` open, so a checked-out repository can no longer steer the pack with a symlink to a file outside it.

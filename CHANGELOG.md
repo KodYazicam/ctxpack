@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.23] - 2026-12-21
+
+A secret-pattern patch. Temporary AWS access keys and OpenRouter and Perplexity API keys are redacted like the credential families already covered.
+
+Related: [#277 - fix(secrets): cover temporary AWS keys and OpenRouter/Perplexity tokens](https://github.com/KodYazicam/ctxpack/pull/277).
+
+### Fixed
+
+- The AWS access-key pattern only knew the `AKIA` prefix of a long-lived IAM key, so STS temporary credentials (`ASIA…`, and the other documented type prefixes) were packed in clear text unless they sat in a secret-named assignment. The pattern now matches the full prefix set while keeping the 4-character prefix + 16 uppercase alphanumerics shape.
+- OpenRouter (`sk-or-v1-…`) and Perplexity (`pplx-…`) keys had no pattern: the OpenAI rule stops at the hyphen after `sk-`, so an OpenRouter key was missed entirely. Golden positives pin all three formats.
+  ([#277](https://github.com/KodYazicam/ctxpack/pull/277))
+
 ## [1.11.22] - 2026-12-21
 
 An XML path-attribute patch. A literal backslash in a packed path is escaped in the XML `path` attribute, so the `\uXXXX` display form for a character XML cannot carry stays unambiguous.

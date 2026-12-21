@@ -203,7 +203,10 @@ describe("secret redaction gaps", () => {
     const started = performance.now();
     expect(findSecrets(text)).toEqual([]);
     expect(redactSecrets(text).count).toBe(0);
-    expect(performance.now() - started).toBeLessThan(2000);
+    // Generous on purpose: the suite runs 23 files in parallel, so a loaded
+    // machine can be several times slower. The old retry-from-every-occurrence
+    // code took minutes on this line, which this still catches.
+    expect(performance.now() - started).toBeLessThan(10_000);
   }, 120_000);
 
   it("still finds a key after a long run", () => {

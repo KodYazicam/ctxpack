@@ -1598,7 +1598,10 @@ describe("splitPack", () => {
     const elapsed = performance.now() - started;
     expect(parts).toHaveLength(files.length);
     expect(parts.every((part) => part.files.length === 1)).toBe(true);
-    expect(elapsed).toBeLessThan(5000);
+    // Generous on purpose: the suite runs 23 files in parallel, so a loaded
+    // machine can be several times slower. The old quadratic search took
+    // minutes here, which this still catches.
+    expect(elapsed).toBeLessThan(30_000);
   }, 120_000);
 
   it("rejects a bad budget or format", () => {

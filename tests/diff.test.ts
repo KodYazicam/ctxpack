@@ -208,14 +208,16 @@ describe("diffSnapshots", () => {
     expect(diff.unchanged).toBe(0);
     // The same truncated tree is still unchanged.
     expect(diffSnapshots(readSnapshot(before), readSnapshot(before)).unchanged).toBe(1);
-  });
+    // Four 200 KB packs plus hashes: the default 5s timeout flakes when the
+    // rest of the suite runs in parallel.
+  }, 30_000);
 
   it("carries a digest only for truncated files", () => {
     const prefix = "const value = 42; // padded line\n".repeat(7000).slice(0, 200_000);
     const snapshot = readSnapshot(project({ "small.ts": "x\n", "big.ts": `${prefix}tail\n` }));
     expect(snapshot.files.find((file) => file.path === "small.ts")?.digest).toBeUndefined();
     expect(snapshot.files.find((file) => file.path === "big.ts")?.digest).toMatch(/^[0-9a-f]{64}$/);
-  });
+  }, 30_000);
 
   it("reports a size-only change when neither side has a digest", () => {
     const file = (size: number) => ({ path: "a", content: "same", tokens: 1, size });

@@ -359,6 +359,18 @@ describe("pack", () => {
     expect(xml.output.match(/path="ab\.txt"/g)).toHaveLength(1);
   });
 
+  it("keeps a literal backslash-u name distinct from an XML-unrepresentable character", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-path-escape-"));
+    writeFileSync(join(dir, "a\u0001b.txt"), "one\n");
+    writeFileSync(join(dir, "a\\u0001b.txt"), "two\n");
+    const xml = pack({ root: dir, format: "xml", tree: false });
+    // The display form for a character XML cannot carry is `\uXXXX`. A path
+    // that literally contains that text escapes its backslash as `\\`, so the
+    // two files never share one path attribute.
+    expect(xml.output).toContain('path="a\\u0001b.txt"');
+    expect(xml.output).toContain('path="a\\\\u0001b.txt"');
+  });
+
   it("keeps a carriage return in xml content as a character reference", () => {
     const dir = mkdtempSync(join(tmpdir(), "ctxpack-xml-cr-"));
     writeFileSync(join(dir, "crlf.txt"), "a\r\nb\rc\n");

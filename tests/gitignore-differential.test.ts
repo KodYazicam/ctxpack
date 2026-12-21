@@ -219,6 +219,20 @@ const FUZZ_PATTERNS = [
   "\\[ab].txt", "sub/[a/b].txt", "**/a.txt", "!**/a.txt", "docs/**", "!docs/a.txt",
   "?.txt", "??.txt", "[é]", "é.md", "é/**", "!é/", "日*", "[!é].md",
   "[z-a].txt", "[0--]", "[a[:]b]", "x\\",
+  // Repeated globstars, classes with a suspicious member, and patterns that
+  // only differ in whether they end in a slash: git's own corner cases.
+  "**/**", "a/**/**/b", "foo/*/", "!foo/*/", "!foo/**/bar.txt", "foo/**/!bar.txt",
+  "[]a].txt", "[!]a].txt", "a[]b", "[[:upper:]].md", "[^a].txt", "[!]]x",
+  "a\\*b", "\\\\", "\\ ", "\\[a].txt", "a.txt ", "a.txt\\ ",
+  "*.txt", "!*.txt", "!a.txt", "**/*.md", "!**/*.md", "**/foo/**",
+  "foo/**/bar/", "!foo/**/bar/", "*/", "!*/", "*", "!*", "/*", "!/**",
+  "sub/**/", "!sub/**/", "sub/*", "sub/**/*.ts", "!sub/**/*.ts",
+  "?", "??", "???/", "a?b", "a[b]c", "[a-c]", "[c-a]", "[a-]", "[-a]",
+  "deep/x/", "!deep/x/", "deep/*/", "!deep/*/",
+  "x/**/", "!x/**/", "x/*", "!x/*",
+  "foo/bar", "!foo/bar", "/foo", "!/foo", "foo//bar",
+  "trailing ", "trailing\\  ", "#hash", "\\#hash ",
+  "a**", "**a", "a/**", "**/a", "a/*b", "*a*",
 ];
 
 const FUZZ_FILES = [
@@ -232,18 +246,26 @@ const FUZZ_FILES = [
   "!literal", "#hash", "ab.txt", "[a.txt", " x.txt", "*star.txt", "a b.txt",
   "[a/b].txt", "sub/[a/b].txt", "x/[a/b].txt", "[ab].txt", "sub/[ab].txt",
   "é.txt", "ü/foo.ts", "日本語.md", "😀.txt", "é/keep.ts", "sub/é.ts",
+  // Single-character names, names that a class or escape pattern targets, and
+  // names that only differ by a trailing space or an uppercase letter.
+  "a", "b", "c", "x", "y", "z", "0", "-", "]", "[", "!", "#", "\\", " ",
+  "a b.txt", "a*b.txt", "a?b.txt", "a[b].txt", "a]b.txt", "a[b.txt",
+  "foo/bar.txt", "foo/star.txt", "foo/sub/bar.txt",
+  "sub/x.ts", "sub/deep/y.ts", "deep/x/a.txt", "deep/y/b.txt", "deep/x/keep.ts",
+  "A.md", "B.md", "a.md", "b.md", "z.txt", "m.txt", "-.txt", "c.md", "d.md", "e.md",
+  "az", "ab", "a.txt ", "a.txt\\ ", "keep.log", "app.log",
 ];
 
 describe("walker matches git on seeded random combinations", () => {
   it("agrees for every seed", () => {
     const mismatches: string[] = [];
-    for (let seed = 1; seed <= 60; seed += 1) {
+    for (let seed = 1; seed <= 120; seed += 1) {
       const rand = mulberry32(seed);
       const pick = <T,>(items: T[]): T => items[Math.floor(rand() * items.length)];
       const patterns: string[] = [];
-      for (let i = 0, n = 1 + Math.floor(rand() * 5); i < n; i += 1) patterns.push(pick(FUZZ_PATTERNS));
+      for (let i = 0, n = 1 + Math.floor(rand() * 6); i < n; i += 1) patterns.push(pick(FUZZ_PATTERNS));
       const raw = new Set<string>();
-      for (let i = 0, n = 3 + Math.floor(rand() * 12); i < n; i += 1) raw.add(pick(FUZZ_FILES));
+      for (let i = 0, n = 3 + Math.floor(rand() * 15); i < n; i += 1) raw.add(pick(FUZZ_FILES));
       // A path cannot be both a file and a directory: drop ancestors.
       const files = new Set(
         [...raw].filter((path) => ![...raw].some((other) => other.startsWith(`${path}/`))),
@@ -254,9 +276,9 @@ describe("walker matches git on seeded random combinations", () => {
       writeFileSync(join(root, ".gitignore"), patterns.join("\n") + "\n");
       let nestedDir: string | undefined;
       if (rand() < 0.5) {
-        nestedDir = pick(["foo", "src", "deep", "sub", "docs"]);
+        nestedDir = pick(["foo", "src", "deep", "sub", "docs", "x"]);
         const nestedPatterns: string[] = [];
-        for (let i = 0, n = 1 + Math.floor(rand() * 2); i < n; i += 1) nestedPatterns.push(pick(FUZZ_PATTERNS));
+        for (let i = 0, n = 1 + Math.floor(rand() * 3); i < n; i += 1) nestedPatterns.push(pick(FUZZ_PATTERNS));
         mkdirSync(join(root, nestedDir), { recursive: true });
         writeFileSync(join(root, nestedDir, ".gitignore"), nestedPatterns.join("\n") + "\n");
       }
@@ -277,7 +299,7 @@ describe("walker matches git on seeded random combinations", () => {
       }
     }
     expect(mismatches).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 });
 
 describe("walker honours ignores from outside the packed root", () => {

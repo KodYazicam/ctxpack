@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,6 +9,7 @@ import {
   parsePathList,
   readPathLists,
 } from "../src/pathlist.js";
+import { displayPathBytes, listedPathEntry, listedPathLine } from "../src/rawpath.js";
 
 function tempFile(name: string, content: string): string {
   const dir = mkdtempSync(join(tmpdir(), "ctxpack-pathlist-"));
@@ -168,5 +170,74 @@ describe("combinePathFilters", () => {
   it("compares normalized paths on both sides", () => {
     expect(combinePathFilters(["./a.ts"], ["a.ts"])).toEqual(["./a.ts"]);
     expect(combinePathFilters(["a.ts"], ["./a.ts"])).toEqual(["a.ts"]);
+  });
+});
+
+describe("listed path forms", () => {
+  // mulberry32: the same generator the fuzz tests use, so a failure prints a
+  // reproducible seed instead of depending on Math.random.
+  function mulberry32(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  it("decodes an unquoted entry to the walker's display form for every random path", () => {
+    const rand = mulberry32(17);
+    for (let round = 0; round < 1000; round += 1) {
+      const parts = Array.from({ length: 1 + Math.floor(rand() * 3) }, () =>
+        Buffer.from(Array.from({ length: Math.floor(rand() * 8) }, () => Math.floor(rand() * 256))),
+      );
+      const path = Buffer.concat(parts.flatMap((part, index) => (index === 0 ? [part] : [Buffer.from("/"), part])));
+      const where = `path=${path.toString("hex")}`;
+      // A raw list entry (git -z) and a whole-line entry are both the display
+      // form of the same bytes - the property that makes a raw and a quoted
+      // list address the same files.
+      expect(listedPathEntry(path), where).toBe(displayPathBytes(path));
+      expect(listedPathLine(path), where).toBe(displayPathBytes(path));
+    }
+  });
+
+  it("turns git's raw -z output and its quoted output into the same entries", () => {
+    // Names from every family git quotes: spaces, non-ASCII, emoji, embedded
+    // quotes and backslashes, newlines, control characters, and bytes that are
+    // not valid UTF-8.
+    const names: Buffer[] = [
+      Buffer.from("plain.txt"),
+      Buffer.from("with space.txt"),
+      Buffer.from("é.txt"),
+      Buffer.from("日本語.md"),
+      Buffer.from("😀.txt"),
+      Buffer.from("quote\"name.txt"),
+      Buffer.from("back\\slash.txt"),
+      Buffer.from("new\nline.txt"),
+      Buffer.from("tab\tname.txt"),
+      Buffer.from("ctrl\u0001name.txt"),
+      Buffer.from("caf\xe9.txt", "latin1"),
+      Buffer.from("bad\xff\xfe.txt", "latin1"),
+      Buffer.from("\"quoted\".txt"),
+    ];
+    const root = mkdtempSync(join(tmpdir(), "ctxpack-quoted-"));
+    execFileSync("git", ["-C", root, "init", "-q"]);
+    mkdirSync(join(root, "dir"), { recursive: true });
+    for (const name of names) {
+      writeFileSync(Buffer.concat([Buffer.from(`${root}/dir/`), name]), "x\n");
+    }
+    execFileSync("git", ["-C", root, "add", "-A"]);
+
+    const rawList = join(root, "raw.list");
+    writeFileSync(rawList, execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "buffer" }));
+    const quotedList = join(root, "quoted.list");
+    writeFileSync(quotedList, execFileSync("git", ["-C", root, "ls-files"], { encoding: "buffer" }));
+
+    const raw = readPathLists([rawList]).sort();
+    const quoted = readPathLists([quotedList]).sort();
+    expect(quoted).toEqual(raw);
+    expect(raw).toHaveLength(names.length);
   });
 });

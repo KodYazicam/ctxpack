@@ -447,3 +447,68 @@ describe("walker honours ignores from outside the packed root", () => {
     expect(ours).toEqual(gitIgnoredAwareFiles(root));
   });
 });
+
+// The ancestor chain is the subtlest part of the ignore model: a rule above
+// the packed root is matched as if git evaluated it from the repository root,
+// an anchored pattern stays anchored where it was declared, and an ignored
+// ancestor prunes its whole subtree before its .gitignore is ever read. The
+// seeded combinations below compare a pack of a subdirectory against git
+// itself, with ignore files at the repository root, in .git/info/exclude, and
+// at several levels between.
+describe("walker matches git when packing a subdirectory", () => {
+  it("agrees for every seed with ancestor rules", () => {
+    const mismatches: string[] = [];
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const rand = mulberry32(seed);
+      const pick = <T,>(items: T[]): T => items[Math.floor(rand() * items.length)];
+      const repo = mkdtempSync(join(tmpdir(), "ctxpack-vs-git-ancestor-"));
+      try {
+        execFileSync("git", ["-C", repo, "init", "-q"]);
+        const lines = (n: number): string => {
+          const out: string[] = [];
+          for (let i = 0; i < n; i += 1) out.push(pick(FUZZ_PATTERNS));
+          return out.join("\n") + "\n";
+        };
+        writeFileSync(join(repo, ".gitignore"), lines(1 + Math.floor(rand() * 4)));
+        writeFileSync(join(repo, ".git", "info", "exclude"), lines(1 + Math.floor(rand() * 3)));
+        const chain = pick([["pkg"], ["pkg", "app"], ["src"], ["a", "b"], ["deep", "x"]]);
+        let dir = repo;
+        for (const part of chain) {
+          dir = join(dir, part);
+          mkdirSync(dir, { recursive: true });
+          if (rand() < 0.5) {
+            writeFileSync(join(dir, ".gitignore"), lines(1 + Math.floor(rand() * 3)));
+          }
+        }
+        const raw = new Set<string>();
+        for (let i = 0, n = 4 + Math.floor(rand() * 16); i < n; i += 1) {
+          const parts: string[] = [];
+          for (let d = 0, depth = Math.floor(rand() * 3); d < depth; d += 1) {
+            parts.push(pick(["a", "b", "x", "foo", "src", "sub", "app", "pkg"]));
+          }
+          parts.push(pick(FUZZ_FILES));
+          raw.add(parts.join("/"));
+        }
+        // A path cannot be both a file and a directory: drop ancestors.
+        const files = [...raw].filter(
+          (path) => ![...raw].some((other) => other.startsWith(`${path}/`)),
+        );
+        for (const file of files) {
+          const abs = join(dir, file);
+          mkdirSync(dirname(abs), { recursive: true });
+          writeFileSync(abs, "x\n");
+        }
+        const ours = walkFiles({ root: dir }).map((file) => file.path).sort();
+        const theirs = gitIgnoredAwareFiles(dir);
+        if (JSON.stringify(ours) !== JSON.stringify(theirs)) {
+          mismatches.push(
+            `seed=${seed} root=${dir}\n  ours=${JSON.stringify(ours)}\n  git =${JSON.stringify(theirs)}`,
+          );
+        }
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
+    }
+    expect(mismatches).toEqual([]);
+  }, 300_000);
+});

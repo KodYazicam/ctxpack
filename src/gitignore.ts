@@ -23,6 +23,13 @@ export interface IgnoreRule {
   pattern: string;
   segments: IgnoreSegment[];
   /**
+   * Extra segment lists that match the same rule. Git strips the pattern's
+   * literal prefix before calling wildmatch, so a `**\/` right after that
+   * prefix can match zero characters in the middle of a component; the merged
+   * form of that case cannot be expressed as one aligned segment list.
+   */
+  alternatives?: IgnoreSegment[][];
+  /**
    * Path from the directory that declared the rule down to the packed root.
    * A rule above the packed root is matched against `prefix/relPath`, exactly
    * as git evaluates it from the repository root. Absent for rules at or
@@ -407,19 +414,78 @@ function compileRule(rawLine: IgnorePattern, base: string): IgnoreRule | null {
         .filter(Boolean)
         .map(literalSegment)
     : [];
-  const compiled = rawSegments.map((segment, index) => {
-    // `**\/` is not the zero-directory globstar `**/`: the escaped separator
-    // still has to match a real slash, so at least one component is consumed.
-    const minOne = index + 1 < rawSegments.length && rawSegments[index + 1].escapedBefore;
-    return compileSegment(segment.text, minOne);
-  });
+  const compileRaw = (raw: Array<{ text: number[]; escapedBefore: boolean }>): IgnoreSegment[] =>
+    raw.map((segment, index) => {
+      // `**\/` is not the zero-directory globstar `**/`: the escaped separator
+      // still has to match a real slash, so at least one component is consumed.
+      const minOne = index + 1 < raw.length && raw[index + 1].escapedBefore;
+      return compileSegment(segment.text, minOne);
+    });
+  const compiled = compileRaw(rawSegments);
   // An unanchored pattern behaves as if it were prefixed with `**/`: it may
   // match at any depth below the .gitignore that declared it.
-  const segments = anchored
-    ? [...baseSegments, ...compiled]
-    : [...baseSegments, GLOBSTAR, ...compiled];
+  const withBase = (list: IgnoreSegment[]): IgnoreSegment[] =>
+    anchored ? [...baseSegments, ...list] : [...baseSegments, GLOBSTAR, ...list];
+  const segments = withBase(compiled);
+  const zeroDir = zeroDirAlternative(rawSegments);
+  const alternatives = zeroDir === undefined ? undefined : [withBase(compileRaw(zeroDir))];
 
-  return { negated, directoryOnly, pattern: patternDisplay(rawLine), segments };
+  return {
+    negated,
+    directoryOnly,
+    pattern: patternDisplay(rawLine),
+    segments,
+    ...(alternatives === undefined ? {} : { alternatives }),
+  };
+}
+
+/**
+ * Git matches a pattern that contains a slash through `match_pathname()`,
+ * which strips the pattern's literal prefix (`simple_length()`: the bytes
+ * before the first glob-special character) from both the pattern and the
+ * path, then calls `wildmatch()` on what is left. When the remainder starts
+ * with a run of two or more asterisks and a slash, wildmatch's zero-directory
+ * shortcut applies, so that `**\/` may match nothing even in the middle of a
+ * path component: `foo**\/bar` ignores `foobar`, not only `foo/bar`.
+ *
+ * The segment matcher aligns each segment with a whole component, so the
+ * zero-directory form is expressed as a second segment list in which the
+ * literal prefix and the following segment are merged: `foo**\/bar` also
+ * matches the segment `foobar`. The normal form stays, because it covers the
+ * component-aligned cases (`foo/x/bar`).
+ *
+ * Returns undefined when the pattern has no literal prefix before the stars
+ * (a plain `**\/` segment already matches zero components), when the stars are
+ * not a complete run right before a separator, or when the separator is
+ * escaped (`**\/` still matches one real slash).
+ */
+function zeroDirAlternative(
+  raw: Array<{ text: number[]; escapedBefore: boolean }>,
+): Array<{ text: number[]; escapedBefore: boolean }> | undefined {
+  let index = 0;
+  while (index < raw.length && raw[index].text.every((byte) => !isGlobSpecial(byte))) {
+    index += 1;
+  }
+  if (index >= raw.length || index + 1 >= raw.length) return undefined;
+  if (raw[index + 1].escapedBefore) return undefined;
+  const segment = raw[index].text;
+  let at = 0;
+  while (at < segment.length && !isGlobSpecial(segment[at])) at += 1;
+  let stars = at;
+  while (stars < segment.length && segment[stars] === 0x2a) stars += 1;
+  // `at === 0` is a pure globstar segment, which already matches zero or more
+  // components; a single star is not a globstar; bytes after the run mean the
+  // stars are not directly followed by the separator.
+  if (at === 0 || stars - at < 2 || stars !== segment.length) return undefined;
+  const merged = {
+    text: [...segment.slice(0, at), ...raw[index + 1].text],
+    escapedBefore: false,
+  };
+  return [...raw.slice(0, index), merged, ...raw.slice(index + 2)];
+}
+
+function isGlobSpecial(byte: number): boolean {
+  return byte === 0x2a || byte === 0x3f || byte === 0x5b || byte === 0x5c;
 }
 
 /**
@@ -751,16 +817,36 @@ function matchesRule(
 ): boolean {
   const fullPath = rule.prefix ? `${rule.prefix}/${relPath}` : relPath;
   const parts = fullPath.split("/").filter(Boolean);
+  if (matchSegments(rule.segments, rule, parts, isDir, allowPrefix, matchNegatedPrefix)) {
+    return true;
+  }
+  for (const alternative of rule.alternatives ?? []) {
+    if (matchSegments(alternative, rule, parts, isDir, allowPrefix, matchNegatedPrefix)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** [matchesRule] for one segment list: the rule's own or a zero-directory alternative. */
+function matchSegments(
+  segments: IgnoreSegment[],
+  rule: IgnoreRule,
+  parts: string[],
+  isDir: boolean,
+  allowPrefix: boolean,
+  matchNegatedPrefix: boolean,
+): boolean {
   const lastIsGlobstar =
-    rule.segments.length > 0 && rule.segments[rule.segments.length - 1].globstar;
+    segments.length > 0 && segments[segments.length - 1].globstar;
   // A trailing /** is handled after the fixed segments: it must consume at
   // least one component and never matches the directory itself.
-  const count = lastIsGlobstar ? rule.segments.length - 1 : rule.segments.length;
+  const count = lastIsGlobstar ? segments.length - 1 : segments.length;
   let reachable = new Array<boolean>(parts.length + 1).fill(false);
   reachable[0] = true;
 
   for (let index = 0; index < count; index += 1) {
-    const segment = rule.segments[index];
+    const segment = segments[index];
     const next = new Array<boolean>(parts.length + 1).fill(false);
     if (segment.globstar) {
       let any = false;

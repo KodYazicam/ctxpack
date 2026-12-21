@@ -141,6 +141,26 @@ const CASES: Case[] = [
     patterns: ["?.txt", "[é].md", "é.md", "??/x"],
     files: ["é.txt", "ab.txt", "é.md", "ü/x", "é/x", "日本語.md"],
   },
+  {
+    name: "a literal prefix before a globstar lets **/ match zero bytes",
+    patterns: ["foo**/bar"],
+    files: ["foobar", "foo/bar", "baz"],
+  },
+  {
+    name: "a literal prefix spans segments before a globstar",
+    patterns: ["a/b**/c"],
+    files: ["a/bc", "a/b/c", "a/x/c"],
+  },
+  {
+    name: "a globstar after a literal prefix still matches the directory",
+    patterns: ["foo**/**"],
+    files: ["foo", "foobar", "fooX/y", "other"],
+  },
+  {
+    name: "an earlier wildcard disables the literal-prefix shortcut",
+    patterns: ["x*foo**/bar"],
+    files: ["xYfoobar", "xfoo/bar", "bar"],
+  },
 ];
 
 function gitIgnoredAwareFiles(root: string): string[] {
@@ -219,6 +239,7 @@ const FUZZ_PATTERNS = [
   "\\[ab].txt", "sub/[a/b].txt", "**/a.txt", "!**/a.txt", "docs/**", "!docs/a.txt",
   "?.txt", "??.txt", "[é]", "é.md", "é/**", "!é/", "日*", "[!é].md",
   "[z-a].txt", "[0--]", "[a[:]b]", "x\\",
+  "foo**/bar", "a**/b", "_**/**", "a/b**/c", "foo**/**", "x*foo**/bar", "b**/c",
 ];
 
 const FUZZ_FILES = [
